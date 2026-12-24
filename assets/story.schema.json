@@ -1,0 +1,79 @@
+{
+  "type": "object",
+  "required": ["bundle", "title", "summary", "chapters", "mechanical", "checks"],
+  "additionalProperties": false,
+  "properties": {
+    "bundle": { "type": "string", "description": "the bundle's id, copied verbatim" },
+    "title": { "type": "string", "minLength": 1, "description": "what the change does, at most 12 words" },
+    "summary": {
+      "type": "array",
+      "description": "at most 3 bullets, 60 words in total: the problem, the approach, the impact",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "chapters": {
+      "type": "array",
+      "description": "at most 7, in reading order",
+      "items": {
+        "type": "object",
+        "required": ["title", "why", "hunks"],
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "description": "active verb, at most 8 words" },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "description": "at most 3 short sentences: why this part changed and what it affects"
+          },
+          "how": {
+            "type": "array",
+            "description": "2-4 bullets, at most 25 words each; for chapters with 4 or more hunks or a non-obvious mechanism",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "hunks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id"],
+              "additionalProperties": false,
+              "properties": {
+                "id": { "type": "string" },
+                "note": { "type": "string", "description": "at most 15 words: the decision or risk in this hunk" }
+              }
+            }
+          },
+          "tests": {
+            "type": "array",
+            "description": "test hunks that verify this chapter",
+            "items": {
+              "type": "object",
+              "required": ["id"],
+              "additionalProperties": false,
+              "properties": {
+                "id": { "type": "string" },
+                "note": { "type": "string", "description": "at most 10 words: what it proves" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "mechanical": {
+      "type": "array",
+      "description": "ids of hunks that need no explanation",
+      "items": { "type": "string" }
+    },
+    "checks": {
+      "type": "array",
+      "description": "at most 5 real risks or open questions",
+      "items": {
+        "type": "object",
+        "required": ["text"],
+        "additionalProperties": false,
+        "properties": {
+          "text": { "type": "string", "minLength": 1, "description": "one sentence a reviewer should verify" },
+          "hunk": { "type": "string", "description": "id of the hunk it is about" }
+        }
+      }
+    }
+  }
+}

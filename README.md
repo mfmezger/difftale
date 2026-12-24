@@ -1,1 +1,34 @@
-# diffstory
+# difftale
+
+Turn a git diff into a review page that reads like a story: chapters in reading order, the reason for each change, and short notes next to the real code.
+
+Your coding agent writes the story. The CLI collects the diff, checks the story against it and renders one self-contained HTML file. The CLI runs locally, without keys or network access.
+
+> Not on npm yet. Until the first release, clone this repository and run `npm install && npm link`.
+
+## Use it with your agent
+
+```bash
+npx skills add mfmezger/difftale
+```
+
+Then ask your agent to explain a branch, a pull request or your uncommitted changes with difftale.
+
+## Use the CLI
+
+```bash
+difftale collect origin/main            # prints the path of bundle.json
+difftale guide                          # how to write story.json
+difftale render bundle.json story.json  # prints the path of the page
+```
+
+`difftale --help` lists all options. The design is in [SPEC.md](SPEC.md).
+
+The CLI sends nothing anywhere, but your agent reads the diff and the commit messages, so they reach its model provider. Use `--exclude` for files that must not.
+
+## Development
+
+```bash
+npm install
+npm run check  # types, lint, build, tests
+```

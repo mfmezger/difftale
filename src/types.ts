@@ -1,0 +1,61 @@
+export const BUNDLE_VERSION = 1;
+
+/** One reviewable unit: a hunk, or a file change that has no hunks (binary, pure rename, mode change). */
+export interface Hunk {
+  id: string;
+  file: string;
+  /** Path on the old side, only when it differs. */
+  oldFile?: string;
+  /** Git's extended header lines (new file, rename, mode, binary); on the first hunk of a file only. */
+  info?: string[];
+  oldStart: number;
+  newStart: number;
+  /** Diff lines including their " ", "+", "-" or "\" prefix; empty when the change has no hunks. */
+  lines: string[];
+}
+
+export interface Bundle {
+  version: number;
+  /** Hash of the hunks. The story repeats it, so a story cannot be rendered against a different diff. */
+  id: string;
+  /** Absolute path of the repository, used to read files for highlighting. */
+  repo: string;
+  base: { ref: string; sha: string };
+  /** `tree` is what was diffed; with `worktree` it is a snapshot that includes uncommitted changes. */
+  head: { ref: string; sha: string; tree: string; worktree: boolean };
+  commits: { sha: string; message: string }[];
+  excluded: string[];
+  hunks: Hunk[];
+}
+
+export interface HunkRef {
+  id: string;
+  note?: string;
+}
+
+export interface Chapter {
+  title: string;
+  why: string;
+  how?: string[];
+  hunks: HunkRef[];
+  tests?: HunkRef[];
+}
+
+export interface Story {
+  bundle: string;
+  title: string;
+  summary: string[];
+  chapters: Chapter[];
+  mechanical: string[];
+  checks: { text: string; hunk?: string }[];
+}
+
+/** An expected failure: printed without a stack trace, with its exit code. */
+export class CliError extends Error {
+  constructor(
+    message: string,
+    readonly exitCode: 1 | 2 | 3 = 1,
+  ) {
+    super(message);
+  }
+}
