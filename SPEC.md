@@ -1,0 +1,101 @@
+# difftale: spec
+
+Status: decided on 2026-12-24. Milestone 1 is implemented, see [Milestones](#milestones).
+
+## Problem
+
+A diff is sorted by file, not by meaning. On a large branch, especially one written by an agent, the reviewer has to separate cause, consequence and noise alone.
+
+## Goal
+
+`difftale` turns a git diff into a review page in reading order: chapters that say why, a short note next to every important hunk, and a few concrete checks.
+
+It is for the author first, reviewing their own and agent-written branches. Then for colleagues who receive the HTML file.
+
+### Non-goals for v1
+
+- Not a bug finder and not a replacement for code review.
+- No server, no hosting, no accounts.
+- No posting of pull request comments.
+- No model calls of its own: a coding agent writes the story. An API route, for example for CI, can come later; `story.json` is the interface for it.
+
+## Principles
+
+1. **Nothing disappears.** Every hunk is on the page. What the model does not place is shown as "Unassigned", not hidden as "Mechanical".
+2. **The model only cites ids.** Code on the page always comes from git, never from the model.
+3. **Facts before the model.** What can be computed (moved code, removed names) is computed and given to the model.
+4. **One file.** The HTML works offline and loads nothing.
+5. **English only.** Interface, story, CLI output, guide and skill, whatever the language of the chat.
+
+## Architecture
+
+Three steps with JSON in between. The CLI is purely local:
+
+```
+git diff --> collect --> bundle.json --> write the story --> story.json --> render --> HTML
+             (local)                     (coding agent)                     (local)
+```
+
+- `bundle.json`: schema version, id (a hash of the hunks), base and head SHA, commit messages, excluded files, hunks with ids, computed facts.
+- `story.json`: the bundle's id, title, summary, chapters (why, how, hunks, tests), `mechanical`, checks. `assets/story.schema.json` defines it.
+- `render` checks the story against the bundle:
+  - A violated schema, another bundle's id, and unknown or duplicate hunk ids are errors (exit code 3). No page is written.
+  - Missing hunks are a warning on stderr that lists the ids (exit code 0). The page shows them open under "Unassigned" and states their number at the top.
+
+## CLI
+
+```
+difftale collect [BASE]                  hunks and facts, no model
+difftale render bundle.json story.json   check the story and write the HTML
+difftale guide                           instructions and JSON schema for the agent
+```
+
+- `BASE` defaults to `origin/HEAD`. The comparison is `BASE...HEAD`.
+- `--head REF` explains another branch without checking it out.
+- `--worktree` adds uncommitted changes and untracked files that are not ignored. It cannot be combined with `--head`.
+- `--exclude PATTERN` leaves files out of the bundle; the page lists them. Patterns are relative to the current directory, and one that matches no changed file causes a warning.
+- `--output` and, for `render`, `--open`. By default the files go to a temporary directory, so they never end up in a `--worktree` diff.
+- stdout holds only the resulting path (or the guide). Everything else goes to stderr.
+- Exit codes: 0 ok, 1 failure, 2 wrong usage, 3 invalid story.
+- Input is local git refs only. The agent resolves pull request numbers and URLs, not the CLI.
+
+## Comments
+
+- Every hunk can take a comment, optionally on a specific line.
+- "Copy as prompt" collects all comments with file, line, code excerpt, text and the head SHA, to paste into the agent.
+- Comments live only in the browser's `localStorage`. Passing on the HTML file does not pass them on.
+- Like the "reviewed" ticks, they are tied to the content of the hunk. If it changes in a later run, they stay visible as "outdated".
+- If `localStorage` is blocked, the page still works and says that nothing is saved.
+
+## Skill
+
+The skill is a folder in this repository, installed with `npx skills add mfmezger/difftale`. It is thin on purpose: it says when to use the tool and points to `difftale guide`. Until the npm release it uses the installed command; `npx` would run whatever someone else publishes under that name. Steps, writing rules and JSON schema come from the CLI, so they always match its version.
+
+The agent writes the story itself and can look things up in the repository. Where possible a fresh subagent does it: that keeps the diff out of the main context, and the author of the code does not explain their own work.
+
+## Changes from the prototype (skills PR #10)
+
+- The model has to name mechanical hunks explicitly. The rest is shown open as "Unassigned", with a warning.
+- "Reviewed" ticks are tied to the content of a chapter's hunks. They expire when it changes.
+- The API call and the model options are gone. The prompt moved to `difftale guide`.
+- CSS and JS live in their own files instead of an f-string.
+
+## Technology
+
+- TypeScript on Node 22 or newer. Runs without installation: `npx difftale`.
+- No UI framework: `render` writes finished HTML and a small script handles interaction. Reconsider if the page becomes an app.
+- HTML is built with templates that escape values automatically.
+- Syntax highlighting with Shiki at render time, not in the browser.
+- As few runtime dependencies as possible; currently Shiki only.
+- Distribution: a public npm package.
+
+## Privacy
+
+- The CLI makes no network requests and needs no keys.
+- The coding agent reads the diff and the commit messages, so they reach its model provider. `--exclude` keeps files out.
+
+## Milestones
+
+1. **Walking skeleton (done).** `collect`, `guide`, `render` and the skill, tried on a real branch. Unified view, highlighting, checks, unassigned hunks, `j`/`k` navigation.
+2. **Review tool.** Comments, "reviewed" ticks, side-by-side view, folding, changed parts within a line, moved code and dangling names as facts.
+3. **Release.** Publish to npm, let the skill use `npx difftale`, close skills PR #10 with a pointer to this repository.
