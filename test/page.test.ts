@@ -248,6 +248,10 @@ test("ignores stored data of another shape", async () => {
   expect(texts(mixed.all(".text p"))).toEqual(["good"]);
   expect(mixed.all("nav a.done")).toHaveLength(1);
   expect(mixed.all("#outdated > *")).toEqual([]);
+  const beyond = open(html, {
+    stored: change((value) => value.map((entry) => (entry instanceof Object ? { ...entry, row: 100 } : entry))),
+  });
+  expect(texts(beyond.all("#outdated .text p"))).toEqual(["good"]);
 });
 
 test("keeps a carriage return inside a line on that line", async () => {

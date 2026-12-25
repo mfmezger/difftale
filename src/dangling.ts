@@ -125,7 +125,7 @@ const LANGUAGES: Language[] = [
   {
     extension: /\.pyi?$/,
     definitions: [/^(?:async\s+)?(?:def|class)\s+(\w+)/, /^([A-Za-z_]\w*)\s*(?::[^=]+)?=(?!=)/],
-    dynamic: /\bimport[ \t]*\(?\s*\*|\b__getattr__\b|\bglobals\(/,
+    dynamic: /\bimport[ \t]*\(?\s*\*|\b__getattr__\b|\bglobals\(|\bsys\.modules\b/,
     imports: pythonImports,
   },
   {
@@ -246,7 +246,8 @@ const stem = (file: string) => file.replace(/\.\w+$/, "");
 
 /** The source with strings and comments blanked out, so that offsets stay the same. */
 function withoutText(source: string): string {
+  // No alternation per character: a literal of some megabytes would overflow the stack of the regex engine.
   const text =
-    /("""|''')[\s\S]*?\1|(["'])(?:\\.|(?!\2)[^\\\n])*\2|`(?:\\[\s\S]|[^\\`])*`|\/\*[\s\S]*?\*\/|(?:#|\/\/)[^\n]*/g;
+    /("""|''')[\s\S]*?\1|"[^"\\\n]*(?:\\.[^"\\\n]*)*"|'[^'\\\n]*(?:\\.[^'\\\n]*)*'|`[^\\`]*(?:\\[\s\S][^\\`]*)*`|\/\*[\s\S]*?\*\/|(?:#|\/\/)[^\n]*/g;
   return source.replace(text, (match) => match.replace(/[^\n]/g, " "));
 }

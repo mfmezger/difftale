@@ -149,6 +149,14 @@ test("leaves uses in the same file to linters", () => {
   expect(dangling({ "a.py": "config = load()\n" }, { "a.py": "def go(config):\n    return config.x\n" })).toEqual([]);
 });
 
+test("reads a string literal of many megabytes", () => {
+  const before = { "app/util.ts": TS, "app/main.ts": 'import { run } from "./util";\n' };
+  for (const quote of ['"', "'", "`"]) {
+    const long = `const run = ${quote}${"A".repeat(9_000_000)}${quote};\n`;
+    expect(dangling({ ...before, "engine.ts": long }, { "app/util.ts": "\n" })).toHaveLength(1);
+  }
+});
+
 test("reads long lines and minified files quickly", () => {
   const cases: [string, string, string][] = [
     ["py", "from x import (", "q, "],

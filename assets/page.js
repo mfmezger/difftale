@@ -227,11 +227,14 @@ function showComment(comment) {
 
 const position = ({ file, line, removed }) => `${file}${line && `:${line}`}${removed ? " (removed line)" : ""}`;
 
-/** In page order. A comment whose hunk changed or is gone is outdated. */
+/** A comment whose hunk changed or is gone is outdated. */
+const isCurrent = ({ hunk, row }) => hunks.has(hunk) && (row === undefined || row in diffRows(hunks.get(hunk)));
+
+/** In page order. */
 function currentComments() {
   const order = [...hunks.keys()];
   return comments()
-    .filter(({ hunk }) => hunks.has(hunk))
+    .filter(isCurrent)
     .sort((a, b) => order.indexOf(a.hunk) - order.indexOf(b.hunk) || (a.row ?? -1) - (b.row ?? -1));
 }
 
@@ -299,7 +302,7 @@ function refresh() {
   if (form) place(form.hunk, form.row, form.node);
   focused?.focus();
 
-  const outdated = comments().filter(({ hunk }) => !hunks.has(hunk));
+  const outdated = comments().filter((comment) => !isCurrent(comment));
   document.getElementById("outdated").replaceChildren(
     ...(outdated.length === 0
       ? []
