@@ -71,6 +71,14 @@ test("names on the page what --worktree could not include", () => {
   expect(page).toContain("<li>the nested repository nested/</li>");
 });
 
+test("rejects a bundle from another version", () => {
+  const { result } = tell(changedRepo(), (_, bundle) => {
+    bundle.version = 1;
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Run difftale collect again");
+});
+
 test("rejects a bundle whose code was changed", () => {
   const { result, path } = tell(changedRepo(), (_, bundle) => bundle.hunks[0]?.lines.push("+invented"));
   expect(result).toMatchObject({ status: 1, stdout: "" });

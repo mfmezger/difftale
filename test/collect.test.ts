@@ -243,6 +243,25 @@ test("--worktree neither stores nor needs to read excluded files, but names them
   expect(() => repo.git("cat-file", "-e", secret)).toThrow();
 });
 
+test("--worktree reports submodules whose changes git hides or cannot read", () => {
+  const repo = new Repo({ "a.txt": "a\n" });
+  const sub = new Repo({ "s.txt": "s\n" });
+  repo.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", sub.dir, "sub");
+  repo.commit("add submodule");
+  repo.write({ "a.txt": "b\n" });
+  const omitted = () => collect({ cwd: repo.dir, base: "HEAD", worktree: true }).omitted;
+  expect(omitted()).toEqual([]);
+
+  repo.git("-C", "sub", "config", "status.showUntrackedFiles", "no");
+  repo.write({ "sub/new.txt": "x\n" });
+  expect(omitted()).toEqual(["uncommitted changes inside the submodule sub"]);
+
+  rmSync(`${repo.dir}/sub/new.txt`);
+  repo.git("update-index", "--assume-unchanged", "sub"); // otherwise "git add" fails first
+  repo.write({ ".git/modules/sub/index": "junk" });
+  expect(omitted()).toEqual(["uncommitted changes inside the submodule sub"]);
+});
+
 test("--worktree does not store an excluded file that is in a merge conflict", () => {
   const repo = new Repo({ "a.txt": "a\n", "svc/x.env": "a\n" });
   repo.write({ "a.txt": "b\n", "svc/x.env": "b\n" });
