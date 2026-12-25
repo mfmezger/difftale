@@ -65,7 +65,7 @@ difftale guide                           instructions and JSON schema for the ag
 `collect` computes them, the agent uses them for the story, and the page shows them even if the story does not.
 
 - **Moved code**: at least 4 lines, and half of the smaller side, that one hunk removes and another adds, whatever the indentation. Both hunks link to each other, and the moved lines are dimmed.
-- **Names still in use**: a top-level name that the diff removes while the new version still seems to use it, in the same file or in files that mention its module. For Python, JavaScript, TypeScript, Go and Rust. It reads text, not syntax, so it is a hint and can miss cases. The page lists it under the checks.
+- **Names still in use**: a top-level name that the diff removes from a module although another file still imports it from there or uses it as `module.name`. For Python, JavaScript and TypeScript; compilers find the rest. It resolves import statements but does not parse the code, so it can miss cases. Uses in the same file are left to linters. The page lists it under the checks.
 
 ## Reading
 

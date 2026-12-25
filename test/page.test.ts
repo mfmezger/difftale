@@ -258,6 +258,20 @@ test("keeps a carriage return inside a line on that line", async () => {
   expect(texts(page.all("#H1 td"))).toContain("one\rtwo");
 });
 
+test("a tick on a binary file expires when the file changes again", async () => {
+  const repo = new Repo({ "a.bin": "\0one" });
+  const run = async (content: string) => {
+    repo.write({ "a.bin": content });
+    repo.commit(content.slice(1));
+    return pageOf(repo);
+  };
+  const first = await run("\0two");
+  const page = open(first);
+  page.all("section input")[0]?.click();
+  expect(open(first, { stored: page.storage() }).all("nav a.done")).toHaveLength(1);
+  expect(open(await run("\0three"), { stored: page.storage() }).all("nav a.done")).toEqual([]);
+});
+
 test("shortcuts do nothing while typing", async () => {
   const page = open(await pageOf(makeRepo()));
   page.press("Comment");

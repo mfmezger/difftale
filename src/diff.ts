@@ -27,6 +27,7 @@ export function parseDiff(patch: string): Hunk[] {
   let oldFile = "";
   let info: string[] = [];
   let current: Hunk | undefined;
+  let blobs = "";
   let fileHasHunk = true;
 
   const add = (oldStart: number, newStart: number) => {
@@ -62,8 +63,12 @@ export function parseDiff(patch: string): Hunk[] {
     } else if (line.startsWith("rename to ") || line.startsWith("copy to ")) {
       file = headerPath(line.slice(line.indexOf(" to ") + 4), "");
       info.push(line);
-    } else if (line !== "" && !/^(index |--- |\+\+\+ )/.test(line)) {
+    } else if (line.startsWith("index ")) {
+      blobs = line.replace(/([0-9a-f]{12})[0-9a-f]+/g, "$1");
+    } else if (line !== "" && !/^(--- |\+\+\+ )/.test(line)) {
       info.push(line);
+      // Without lines, only the blobs tell one version of the file from the next.
+      if (line.startsWith("Binary files ")) info.push(blobs);
     }
   }
   endFile();
