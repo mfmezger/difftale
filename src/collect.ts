@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { parseDiff } from "./diff.js";
+import { findDangling, findMoves } from "./facts.js";
 import { git, tryGit } from "./git.js";
 import { BUNDLE_VERSION, type Bundle, CliError, type Hunk } from "./types.js";
 import { snapshotWorktree } from "./worktree.js";
@@ -109,6 +110,7 @@ export function collect(options: CollectOptions): Bundle {
       .map((entry) => ({ sha: entry.slice(0, entry.indexOf("\n")), message: entry.slice(entry.indexOf("\n")).trim() })),
     excluded,
     omitted,
+    facts: { moved: findMoves(hunks), dangling: findDangling(hunks, tree, repo) },
     hunks,
   };
 }

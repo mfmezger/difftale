@@ -28,6 +28,8 @@ function changedRepo(): Repo {
   return repo;
 }
 
+/** The text of a page, without the tags that highlighting puts into code. */
+const text = (page: string) => page.replace(/<[^>]*>/g, "");
 const ids = (page: string) => [...page.matchAll(/<article class="hunk" id="(H\d+)"/g)].map((m) => m[1]).sort();
 
 test("renders every hunk exactly once, highlighted and self-contained", () => {
@@ -49,7 +51,7 @@ test("shows forgotten hunks as unassigned and warns", () => {
   expect(result.status).toBe(0);
   expect(result.stderr).toContain("1 unassigned hunks: H3");
   expect(ids(page)).toEqual(["H1", "H2", "H3"]);
-  expect(page).toContain('<section id="unassigned">');
+  expect(page).toContain('<section id="unassigned"');
   expect(page).toContain("1 hunk not covered by the story");
 });
 
@@ -107,7 +109,7 @@ test.each([
   if (existsSync(moved)) onTestFinished(() => rmSync(moved, { recursive: true }));
   const result = cli(dir, "render", "bundle.json", "story.json");
   expect(result).toMatchObject({ status: 0, stderr: "" });
-  expect(readFileSync(join(dir, "difftale.html"), "utf8")).toContain("const a = 2;");
+  expect(text(readFileSync(join(dir, "difftale.html"), "utf8"))).toContain("const a = 2;");
 });
 
 test("highlights files that follow a submodule named like a source file", () => {
@@ -122,12 +124,32 @@ test("highlights files that follow a submodule named like a source file", () => 
 test("shows the bundle's code when the repository's content differs", () => {
   const { page } = tell(changedRepo(), (_, bundle) => {
     const git = (...args: string[]) => execFileSync("git", args, { cwd: bundle.repo, encoding: "utf8" }).trim();
-    writeFileSync(join(bundle.repo, "a.ts"), "const other = 3;\n");
+    writeFileSync(join(bundle.repo, "a.ts"), "const foreign = 3;\n");
     git("add", "-A");
     bundle.head.tree = git("write-tree");
   });
-  expect(page).toContain("const a = 2;");
-  expect(page).not.toContain("other");
+  expect(text(page)).toContain("const a = 2;");
+  expect(page).not.toContain("foreign");
+});
+
+test("shows moved code, changed words and names that are still used", () => {
+  const block = ["one()", "two()", "three()", "four()"].map((call) => `  ${call};\n`).join("");
+  const repo = new Repo({
+    "a.ts": `export function gone() {\n${block}}\n`,
+    "b.ts": 'import { gone } from "./a";\nconst size = "small <b>";\n',
+  });
+  repo.write({
+    "a.ts": "export {};\n",
+    "b.ts": 'import { gone } from "./a";\nconst size = "large <b>";\n',
+    "c.ts": `function fresh() {\n${block}}\n`,
+  });
+  repo.commit("x");
+  const { page } = tell(repo);
+  expect(page).toContain('<a href="#H3" title="4 lines">moved to H3</a>');
+  expect(page).toContain('<a href="#H1" title="4 lines">moved from H1</a>');
+  expect(page.match(/<tr class="(add|del) mv">/g)).toHaveLength(8);
+  expect(page).toContain("<code>gone</code> in b.ts:1");
+  expect(page).toContain("<mark>small</mark> &lt;b&gt;");
 });
 
 test("marks line endings that change, lists excluded files, prints no stray values", () => {

@@ -1,6 +1,6 @@
 # difftale: spec
 
-Status: decided on 2026-12-24. Milestone 1 is implemented, see [Milestones](#milestones).
+Status: decided on 2026-12-24. Milestones 1 and 2 are implemented, see [Milestones](#milestones).
 
 ## Problem
 
@@ -36,7 +36,7 @@ git diff --> collect --> bundle.json --> write the story --> story.json --> rend
              (local)                     (coding agent)                     (local)
 ```
 
-- `bundle.json`: schema version, id (a hash of the hunks), base and head SHA, commit messages, excluded files, uncommitted changes that could not be included, hunks with ids, computed facts.
+- `bundle.json`: schema version, id (a hash of the hunks), base and head SHA, commit messages, excluded files, uncommitted changes that could not be included, hunks with ids, [computed facts](#computed-facts).
 - `story.json`: the bundle's id, title, summary, chapters (why, how, hunks, tests), `mechanical`, checks. `assets/story.schema.json` defines it.
 - `render` checks the story against the bundle:
   - A violated schema, another bundle's id, and unknown or duplicate hunk ids are errors (exit code 3). No page is written.
@@ -60,12 +60,27 @@ difftale guide                           instructions and JSON schema for the ag
 - Exit codes: 0 ok, 1 failure, 2 wrong usage, 3 invalid story.
 - Input is local git refs only. The agent resolves pull request numbers and URLs, not the CLI.
 
+## Computed facts
+
+`collect` computes them, the agent uses them for the story, and the page shows them even if the story does not.
+
+- **Moved code**: at least 4 lines, and half of the smaller side, that one hunk removes and another adds, whatever the indentation. Both hunks link to each other, and the moved lines are dimmed.
+- **Names still in use**: a top-level name that the diff removes while the new version still seems to use it, in the same file or in files that mention its module. For Python, JavaScript, TypeScript, Go and Rust. It reads text, not syntax, so it is a hint and can miss cases. The page lists it under the checks.
+
+## Reading
+
+- Unified or side-by-side view (`s`). The words that changed within a line are marked.
+- Long hunks are folded behind a button that says how many lines it hides.
+- Every chapter has a "Reviewed" tick. `j`/`k` move between chapters, `n` to the next one without a tick.
+- Without JavaScript the page is complete: unified, unfolded, without comments and ticks.
+
 ## Comments
 
-- Every hunk can take a comment, optionally on a specific line.
+- Every hunk can take comments, on the whole hunk or on a line (click its number).
 - "Copy as prompt" collects all comments with file, line, code excerpt, text and the head SHA, to paste into the agent.
 - Comments live only in the browser's `localStorage`. Passing on the HTML file does not pass them on.
-- Like the "reviewed" ticks, they are tied to the content of the hunk. If it changes in a later run, they stay visible as "outdated".
+- They are tied to the content of the hunk, for the same repository, base and head. If it changes in a later run, they are listed at the top as "outdated" and no longer copied. A "reviewed" tick expires instead.
+- Browsers decide which local files share storage. Where each file has its own, comments carry over only if the page is written to the same path again (`--output`).
 - If `localStorage` is blocked, the page still works and says that nothing is saved.
 
 ## Skill
@@ -99,5 +114,5 @@ The agent writes the story itself and can look things up in the repository. Wher
 ## Milestones
 
 1. **Walking skeleton (done).** `collect`, `guide`, `render` and the skill, tried on a real branch. Unified view, highlighting, checks, unassigned hunks, `j`/`k` navigation.
-2. **Review tool.** Comments, "reviewed" ticks, side-by-side view, folding, changed parts within a line, moved code and dangling names as facts.
+2. **Review tool (done).** Comments, "reviewed" ticks, side-by-side view, folding, changed parts within a line, moved code and dangling names as facts.
 3. **Release.** Publish to npm, let the skill use `npx difftale`, close skills PR #10 with a pointer to this repository.

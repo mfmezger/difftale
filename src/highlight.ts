@@ -1,6 +1,5 @@
 import { basename } from "node:path";
 import { type BundledLanguage, bundledLanguages, codeToTokens } from "shiki";
-import { type Html, html } from "./html.js";
 
 /** Highlighting a file costs time and page size; beyond these limits its lines stay plain. */
 const MAX_CHARS = 500_000;
@@ -15,12 +14,18 @@ export function language(file: string): BundledLanguage | undefined {
   return Object.hasOwn(bundledLanguages, id) ? (id as BundledLanguage) : undefined;
 }
 
+export interface Token {
+  text: string;
+  /** CSS class; plain text has none. */
+  className?: string;
+}
+
 /** Turns source files into highlighted lines and collects the CSS classes they use. */
 export class Highlighter {
   readonly #classes = new Map<string, string>();
 
-  /** Return the file's lines as markup next to their plain text, or an empty list if it cannot be highlighted. */
-  async lines(file: string, source: string): Promise<{ text: string; markup: Html }[]> {
+  /** Return the tokens of the file's lines, or an empty list if it cannot be highlighted. */
+  async lines(file: string, source: string): Promise<Token[][]> {
     const lang = language(file);
     if (!lang || source.length > MAX_CHARS) return [];
     const { tokens } = await codeToTokens(source, {
@@ -29,10 +34,9 @@ export class Highlighter {
       defaultColor: false,
       tokenizeMaxLineLength: MAX_LINE,
     });
-    return tokens.map((line) => ({
-      text: line.map((token) => token.content).join(""),
-      markup: html`${line.map((token) => html`<span class="${this.#class(token.htmlStyle)}">${token.content}</span>`)}`,
-    }));
+    return tokens.map((line) =>
+      line.map((token) => ({ text: token.content, className: this.#class(token.htmlStyle) })),
+    );
   }
 
   #class(style: string | Record<string, string> | undefined): string {

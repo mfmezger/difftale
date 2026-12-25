@@ -1,4 +1,4 @@
-export const BUNDLE_VERSION = 2;
+export const BUNDLE_VERSION = 3;
 
 /** One reviewable unit: a hunk, or a file change that has no hunks (binary, pure rename, mode change). */
 export interface Hunk {
@@ -14,6 +14,14 @@ export interface Hunk {
   lines: string[];
 }
 
+/** What can be computed from the diff, so that neither the agent nor the reader has to find it. */
+export interface Facts {
+  /** Lines that hunk `from` removes and hunk `to` adds. */
+  moved: { from: string; to: string; lines: number }[];
+  /** Names that `file` no longer defines although the new version still seems to use them, with some "path:line". */
+  dangling: { name: string; file: string; references: string[] }[];
+}
+
 export interface Bundle {
   version: number;
   /** Hash of the hunks. The story repeats it, so a story cannot be rendered against a different diff. */
@@ -27,6 +35,7 @@ export interface Bundle {
   excluded: string[];
   /** Uncommitted changes that `--worktree` could not include, as phrases for the reader. */
   omitted: string[];
+  facts: Facts;
   hunks: Hunk[];
 }
 
