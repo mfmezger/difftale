@@ -8,8 +8,8 @@ export interface GitOptions {
   env?: Record<string, string>;
 }
 
-/** Keeps git from running the repository's hooks. GIT_OPTIONAL_LOCKS below keeps it from refreshing an index. */
-const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+/** Keeps git from running the repository's hooks and from writing shared index files into it. GIT_OPTIONAL_LOCKS below keeps it from refreshing an index. */
+const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.splitIndex=false"];
 
 function spawnGit(args: string[], { cwd, env, input }: GitOptions) {
   return spawnSync("git", [...QUIET, ...args], {

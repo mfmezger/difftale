@@ -1,4 +1,4 @@
-export const BUNDLE_VERSION = 1;
+export const BUNDLE_VERSION = 2;
 
 /** One reviewable unit: a hunk, or a file change that has no hunks (binary, pure rename, mode change). */
 export interface Hunk {

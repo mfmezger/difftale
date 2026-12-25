@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, lstatSync, mkdtempSync, rmSync, statSync, utimesSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type GitOptions, git, tryGit } from "./git.js";
@@ -45,6 +45,15 @@ export function snapshotWorktree({ repo, cwd, exclude, warn }: SnapshotOptions):
     const omitted = nested.map((path) => `the nested repository ${path}`);
     const excluded = new Map(exclude.map((pattern) => [pattern, changedFiles(pattern, inCwd)]));
 
+    if (exclude.length > 0) {
+      // "git add" stores files in a merge conflict even if a pathspec excludes them, unless the index forgets them.
+      const conflicts = split(git(["ls-files", "--unmerged", "--full-name", "-z", "--", ...exclude], inCwd)).map(
+        pathOf,
+      );
+      const input = conflicts.map((path) => `${path}\0`).join("");
+      git(["update-index", "--force-remove", "-z", "--stdin"], { ...options, input });
+    }
+
     const skip = [
       ...exclude.map((pattern) => `:(exclude)${pattern}`),
       ...nested.map((path) => `:(top,exclude,literal)${path.slice(0, -1)}`),
@@ -66,6 +75,9 @@ export function snapshotWorktree({ repo, cwd, exclude, warn }: SnapshotOptions):
   }
 }
 
+/** The path in "<facts>\t<path>". */
+const pathOf = (entry: string) => entry.slice(entry.indexOf("\t") + 1);
+
 const isDirectory = (path: string) => path.endsWith("/");
 
 function changedFiles(pattern: string, options: GitOptions): string[] {
@@ -77,10 +89,11 @@ function changedFiles(pattern: string, options: GitOptions): string[] {
 function addSubmodules(options: GitOptions): string[] {
   const omitted: string[] = [];
   for (const entry of split(git(["ls-files", "--stage", "-z"], options))) {
-    const path = entry.slice(entry.indexOf("\t") + 1);
+    const path = pathOf(entry);
     if (!entry.startsWith("160000 ") || !existsSync(join(options.cwd, path, ".git"))) continue;
     git(["update-index", "--", path], options);
-    if (tryGit(["status", "--porcelain"], { cwd: join(options.cwd, path) })) {
+    // Undefined when git cannot tell; then the reader should look, too.
+    if (tryGit(["status", "--porcelain", "--untracked-files=normal"], { cwd: join(options.cwd, path) }) !== "") {
       omitted.push(`uncommitted changes inside the submodule ${path}`);
     }
   }
@@ -92,17 +105,19 @@ function addSubmodules(options: GitOptions): string[] {
  * so they are named, not shown. Changes the index of `options`.
  */
 function hiddenChanges(options: GitOptions): string[] {
-  // "<tag> <mode> <sha> <stage>\t<path>"; files outside a sparse checkout are tagged too, but do not exist.
+  const sparse = tryGit(["config", "--type=bool", "core.sparseCheckout"], options)?.trim() === "true";
+  // "<tag> <mode> <sha> <stage>\t<path>"
   const hidden = split(git(["ls-files", "-v", "--stage", "-z"], options))
     .filter((entry) => /^[a-zS]/.test(entry))
-    .map((entry) => ({ entry: entry.slice(2), path: entry.slice(entry.indexOf("\t") + 1) }))
-    .filter(({ path }) => lstatSync(join(options.cwd, path), { throwIfNoEntry: false }));
+    .map((entry) => ({ entry: entry.slice(2), path: pathOf(entry), skipped: /^s/i.test(entry) }))
+    // Files outside a sparse checkout are flagged too, but were never there.
+    .filter(({ path, skipped }) => !(sparse && skipped && !existsSync(join(options.cwd, path))));
   if (hidden.length === 0) return [];
   // Entering them again drops the flags and the cached file times, so git compares the content.
   const input = hidden.map(({ entry }) => `${entry}\0`).join("");
   git(["update-index", "-z", "--index-info"], { ...options, input });
   tryGit(["update-index", "-q", "--refresh"], options); // fails when files differ, which is what we look for
-  const changed = new Set(split(git(["diff-files", "--name-only", "--ignore-submodules=all", "-z"], options)));
+  const changed = new Set(split(git(["diff-files", "--name-only", "--ignore-submodules=dirty", "-z"], options)));
   return hidden
     .filter(({ path }) => changed.has(path))
     .map(({ path }) => `the change to ${path}, which git was told to hide`);

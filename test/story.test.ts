@@ -5,7 +5,7 @@ import { storyFor } from "./repo.js";
 
 const hunk = (id: string) => ({ id, file: "a", oldStart: 1, newStart: 1, lines: ["+a"] });
 const bundle: Bundle = {
-  version: 1,
+  version: 2,
   id: "abc",
   repo: "/nowhere",
   base: { ref: "main", sha: "0" },
