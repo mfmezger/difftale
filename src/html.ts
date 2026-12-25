@@ -5,13 +5,20 @@ export class Html {
 
 type Value = Html | string | number | false | undefined | Value[];
 
-const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const ENTITIES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+  "\r": "&#13;",
+};
 
 function toMarkup(value: Value): string {
   if (value instanceof Html) return value.value;
   if (Array.isArray(value)) return value.map(toMarkup).join("");
   if (value === false || value === undefined) return "";
-  return String(value).replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char);
+  return String(value).replace(/[&<>"'\r]/g, (char) => ENTITIES[char] ?? char);
 }
 
 /** Template tag that escapes every interpolated value unless it is Html. */

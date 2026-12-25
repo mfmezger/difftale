@@ -172,6 +172,92 @@ test("folds long hunks, and unfolds them for a comment", async () => {
   expect(open(html, { stored: page.storage() }).all(".folded")).toEqual([]);
 });
 
+test("folding hides the same lines side by side", async () => {
+  const lines = (word: string, n: number) => Array.from({ length: n }, (_, i) => `${word} ${i}\n`).join("");
+  const repo = new Repo({ "a.txt": lines("old", 50) });
+  repo.write({ "a.txt": lines("new", 50) });
+  repo.commit("x");
+  const page = open(await pageOf(repo));
+  page.key("s");
+  expect(page.all(".split .rest:not(tr)")).toEqual([]);
+  // The first 60 unified rows are 50 removed and 10 added lines. A row with a visible half stays visible.
+  expect(page.all(".split tr")).toHaveLength(50);
+  expect(page.all(".split tr.rest")).toEqual([]);
+
+  const long = open(await pageOf(makeRepo()));
+  long.key("s");
+  expect(long.all("#H3 .split tr.rest")).toHaveLength(40);
+});
+
+test("a comment never moves to an identical hunk", async () => {
+  const gap = Array.from({ length: 10 }, (_, i) => `gap ${i}\n`).join("");
+  const file = (...values: string[]) => gap + values.map((value) => `begin\n${value}\nend\n${gap}`).join("");
+  const repo = new Repo({ "a.txt": file("old", "old", "old") });
+  const run = async (...values: string[]) => {
+    repo.write({ "a.txt": file(...values) });
+    repo.commit(values.join());
+    return pageOf(repo);
+  };
+  const review = (html: string, hunk: string) => {
+    const page = open(html);
+    page.comment(page.all(`#${hunk} header button`)[0], "here");
+    page.all("section input")[Number(hunk.slice(1)) - 1]?.click();
+    return page.storage();
+  };
+  const shown = (html: string, stored: [string, string][]) => {
+    const page = open(html, { stored });
+    return [...page.all("article"), ...page.all("nav a.done")]
+      .filter((node) => node.matches("a") || node.querySelector(".text"))
+      .map((node) => node.id || node.getAttribute("href"));
+  };
+
+  const two = await run("old", "new", "new");
+  const onFirst = review(two, "H1");
+  const onSecond = review(two, "H2");
+  expect(shown(two, onSecond)).toEqual(["H2", "#c2"]);
+  const contents = texts(open(two).all("article table"));
+  expect(contents[0]?.replace(/\d+/g, "")).toBe(contents[1]?.replace(/\d+/g, ""));
+  // The first twin changes, and only the second is left.
+  expect(shown(await run("old", "other", "new"), onFirst)).toEqual([]);
+  // Another twin appears before them.
+  const three = await run("new", "new", "new");
+  expect(shown(three, onFirst)).toEqual(["H2", "#c2"]);
+  expect(shown(three, onSecond)).toEqual(["H3", "#c3"]);
+  // A single hunk gets a twin before it.
+  const single = review(await run("old", "old", "new"), "H1");
+  expect(shown(two, single)).toEqual([]);
+});
+
+test("ignores stored data of another shape", async () => {
+  const html = await pageOf(makeRepo());
+  const first = open(html);
+  first.comment(first.number("H1", 1, 1), "good");
+  first.all("section input")[0]?.click();
+  const stored = first.storage();
+  const change = (edit: (value: unknown[]) => unknown) =>
+    stored.map(([key, value]): [string, string] => [
+      key,
+      key === "difftale:view" ? value : JSON.stringify(edit(JSON.parse(value))),
+    ]);
+  for (const wrong of [{}, 5, "x", true]) {
+    const page = open(html, { stored: change(() => wrong) });
+    page.comment(page.number("H1", 1, 1), "still works");
+    expect(texts(page.all(".text p"))).toEqual(["still works"]);
+  }
+  const mixed = open(html, { stored: change((value) => [null, 1, {}, { hunk: "x" }, ...value]) });
+  expect(texts(mixed.all(".text p"))).toEqual(["good"]);
+  expect(mixed.all("nav a.done")).toHaveLength(1);
+  expect(mixed.all("#outdated > *")).toEqual([]);
+});
+
+test("keeps a carriage return inside a line on that line", async () => {
+  const repo = new Repo({ "a.txt": "x\n" });
+  repo.write({ "a.txt": "x\none\rtwo\n" });
+  repo.commit("x");
+  const page = open(await pageOf(repo));
+  expect(texts(page.all("#H1 td"))).toContain("one\rtwo");
+});
+
 test("shortcuts do nothing while typing", async () => {
   const page = open(await pageOf(makeRepo()));
   page.press("Comment");

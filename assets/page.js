@@ -47,8 +47,17 @@ const COMMENTS = `difftale:comments:${pageKey}`;
 const TICKS = `difftale:ticks:${pageKey}`;
 const VIEW = "difftale:view";
 // Read before every change: another tab may have the same page open.
-const comments = () => load(COMMENTS, []);
-const ticks = () => load(TICKS, []);
+// Other pages of the same origin can write here too, so entries of another shape are ignored.
+const entries = (key, isValid) => {
+  const stored = load(key, []);
+  return Array.isArray(stored) ? stored.filter(isValid) : [];
+};
+const isText = (value) => typeof value === "string";
+const isComment = (value) =>
+  [value?.hunk, value?.id, value?.text, value?.file, value?.line, value?.code, value?.sha].every(isText) &&
+  (value.row === undefined || Number.isInteger(value.row));
+const comments = () => entries(COMMENTS, isComment);
+const ticks = () => entries(TICKS, isText);
 
 // ---- Rows ----
 
@@ -79,6 +88,7 @@ function buildSplit(hunk) {
     const cells = [row.cells[column].cloneNode(true), row.cells[2].cloneNode(true)];
     for (const cell of cells) {
       cell.className = row.className;
+      cell.classList.remove("rest"); // folding hides whole rows, and the other half may be visible
       unifiedRows.set(cell, row);
     }
     return cells;

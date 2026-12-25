@@ -46,6 +46,103 @@ test("names definitions that are gone but still used", () => {
   ]);
 });
 
+/** The dangling names, as "name in file: references", after a change to these files. */
+function dangling(before: Record<string, string>, after: Record<string, string>): string[] {
+  const repo = new Repo(before);
+  repo.write(after);
+  repo.commit("x");
+  return collect({ cwd: repo.dir, base: "main" }).facts.dangling.map(
+    ({ name, file, references }) => `${name} in ${file}: ${references.join(" ")}`,
+  );
+}
+
+test.each([
+  [
+    "an overload is left",
+    "u.ts",
+    "export function run(a: 1): 1;\nexport function run(a: any) {}\n",
+    "export function run(a: any) {}\n",
+  ],
+  ["it is re-exported", "u.ts", "export function run() {}\n", 'export {\n  other,\n  run,\n} from "./x";\n'],
+  ["it is unpacked", "u.ts", "export const run = 1;\n", "export const { a, run } = make();\n"],
+  ["it is a const enum", "u.ts", "export const enum run { A }\nx();\n", "export const enum run { A, B }\ny();\n"],
+  [
+    "it is defined deeper",
+    "u.py",
+    "def run():\n    pass\n",
+    "try:\n    import fast\nexcept E:\n    def run():\n        pass\n",
+  ],
+  ["it is imported", "u.py", "def run():\n    pass\n", "from x import (\n    other,\n    run,\n)\n"],
+  ["it is one of several targets", "u.py", "run = 1\n", "other, run = 1, 2\n"],
+  ["it is in a group", "u.go", "const run = 1\n", "const (\n\tother = 1\n\trun = 1\n)\n"],
+  ["it is used from elsewhere", "u.rs", "pub fn run() {}\n", "pub use x::{other, run};\n"],
+])("does not call a name gone when %s", (_, file, before, after) => {
+  const user = { [`main${file.slice(1)}`]: "u.run\n" };
+  expect(dangling({ [file]: before, ...user }, { [file]: after })).toEqual([]);
+  // The same change without the name is reported.
+  expect(dangling({ [file]: before, ...user }, { [file]: "\n" })).toHaveLength(file === "u.go" ? 0 : 1);
+});
+
+test("captures names, not keywords", () => {
+  expect(
+    dangling({ "u.rs": "static mut COUNT: u8 = 0;\n", "m.rs": "use u;\nCOUNT; mut x\n" }, { "u.rs": "\n" }),
+  ).toEqual(["COUNT in u.rs: m.rs:2"]);
+});
+
+test("a name that moved is only missing where it is still taken from the old place", () => {
+  const before = {
+    "util.py": "def parse_it():\n    pass\n",
+    "stale.py": "from util import parse_it\n",
+    "moved.py": "import util\nfrom fresh import parse_it\n",
+    "through.py": "import util\nfrom package import parse_it\n",
+  };
+  expect(dangling(before, { "util.py": "\n", "fresh.py": "def parse_it():\n    pass\n" })).toEqual([
+    "parse_it in util.py: stale.py:1",
+  ]);
+  expect(
+    dangling(
+      { "util.ts": "export function run() {}\n", "stale.ts": 'import { a, run } from "./util";\n' },
+      { "util.ts": "run();\n", "fresh.ts": "export function run() {}\n" },
+    ),
+  ).toEqual(["run in util.ts: stale.ts:1 util.ts:1"]);
+});
+
+test("scripts without imports share their names", () => {
+  const before = { "util.js": "function helper() {}\n", "page.js": "// needs util\nhelper();\n" };
+  expect(dangling(before, { "util.js": "\n", "core.js": "function helper() {}\n" })).toEqual([]);
+  expect(dangling(before, { "util.js": "helper('to import');\n", "core.js": "function helper() {}\n" })).toEqual([]);
+  expect(dangling(before, { "util.js": "\n" })).toEqual(["helper in util.js: page.js:2"]);
+});
+
+test("files of a Go package share their names", () => {
+  const before = { "app/a.go": "package app\nfunc helper() {}\n" };
+  const after = { "app/a.go": "package app\nvar x = helper()\n" };
+  expect(dangling(before, { ...after, "app/b.go": "package app\nfunc helper() {}\n" })).toEqual([]);
+  expect(dangling(before, { ...after, "other/b.go": "package other\nfunc helper() {}\n" })).toHaveLength(1);
+});
+
+test("a module that became a directory still provides its names", () => {
+  const before = { "app/util.py": "def parse_it():\n    pass\n", "main.py": "from app.util import parse_it\n" };
+  const repo = new Repo(before);
+  repo.git("rm", "-q", "app/util.py");
+  repo.write({ "app/util/__init__.py": "from .parse import *\n", "app/util/parse.py": before["app/util.py"] });
+  repo.commit("x");
+  expect(collect({ cwd: repo.dir, base: "main" }).facts.dangling).toEqual([]);
+});
+
+test("reads long lines and minified files quickly", () => {
+  const cases: [string, string, string][] = [
+    ["u.py", "def run():\n    pass\n", `${"a, ".repeat(20000)}\nfrom x import (${"q, ".repeat(20000)}\n`],
+    ["u.ts", "export function run() {}\n", "import a export { a const {a ".repeat(10000)],
+    ["u.rs", "pub fn run() {}\n", "use a ".repeat(30000)],
+  ];
+  for (const [file, before, after] of cases) {
+    const start = performance.now();
+    expect(dangling({ [file]: before }, { [file]: `${after}\nrun()\n` })).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(5000);
+  }
+});
+
 test("pairs removed with added lines", () => {
   expect(pairLines([" x", "-a", "-b", "+A", "+B", "+C", " y", "+z", "-q"])).toEqual([
     [1, 3],

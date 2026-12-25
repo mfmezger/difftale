@@ -95,15 +95,18 @@ ${rows.length > 0 && html`<div class="scroll"><table>${rows}</table></div>`}
 
 const hash = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 12);
 
-/** Keys that depend on the content of the hunks, not on their ids or line numbers. */
+/**
+ * Keys that depend on the content of the hunks, not on their ids or line numbers. Only identical hunks of a file are
+ * told apart by their position in the old version: a comment must rather expire than move to the twin.
+ */
 function hunkKeys(hunks: Hunk[]): Map<string, string> {
-  const seen = new Map<string, number>();
+  const keys = hunks.map(({ file, oldFile, info, lines }) => hash(file, oldFile, info, lines));
+  const counts = new Map<string, number>();
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
   return new Map(
-    hunks.map(({ id, file, oldFile, info, lines }) => {
-      const key = hash(file, oldFile, info, lines);
-      const count = (seen.get(key) ?? 0) + 1;
-      seen.set(key, count);
-      return [id, count === 1 ? key : `${key}-${count}`];
+    hunks.map(({ id, oldStart }, i) => {
+      const key = keys[i] ?? "";
+      return [id, counts.get(key) === 1 ? key : `${key}-${oldStart}`];
     }),
   );
 }

@@ -79,7 +79,7 @@ difftale guide                           instructions and JSON schema for the ag
 - Every hunk can take comments, on the whole hunk or on a line (click its number).
 - "Copy as prompt" collects all comments with file, line, code excerpt, text and the head SHA, to paste into the agent.
 - Comments live only in the browser's `localStorage`. Passing on the HTML file does not pass them on.
-- They are tied to the content of the hunk, for the same repository, base and head. If it changes in a later run, they are listed at the top as "outdated" and no longer copied. A "reviewed" tick expires instead.
+- They are tied to the content of the hunk, for the same repository, base and head. If it changes in a later run, or if it is one of several identical hunks and their number changes, they are listed at the top as "outdated" and no longer copied. A "reviewed" tick expires instead.
 - Browsers decide which local files share storage. Where each file has its own, comments carry over only if the page is written to the same path again (`--output`).
 - If `localStorage` is blocked, the page still works and says that nothing is saved.
 

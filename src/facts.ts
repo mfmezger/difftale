@@ -72,14 +72,14 @@ const DEFINITIONS: { extensions: string[]; patterns: RegExp[] }[] = [
   {
     extensions: [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte"],
     patterns: [
-      /^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\s*\*?|class|const|let|var|interface|type|enum)\s+(\w+)/,
+      /^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\s*\*?|class|const\s+enum|const|let|var|interface|type|enum)\s+(\w+)/,
     ],
   },
   { extensions: [".go"], patterns: [/^(?:func|type|var|const)\s+(\w+)/] },
   {
     extensions: [".rs"],
     patterns: [
-      /^(?:pub(?:\([^)]*\))?\s+)?(?:(?:async|unsafe|const)\s+)*(?:fn|struct|enum|trait|type|const|static|mod)\s+(\w+)/,
+      /^(?:pub(?:\([^)]*\))?\s+)?(?:(?:async|unsafe|const|extern(?:\s+"[^"]*")?)\s+)*(?:fn|struct|enum|trait|type|const|static(?:\s+mut)?|mod)\s+(\w+)/,
     ],
   },
 ];
@@ -106,23 +106,61 @@ const word = (text: string) => new RegExp(`(?<![\\w$])${escaped(text)}(?![\\w$])
 /** Like `word`, but not as a whole string or an id such as "#save" in HTML and CSS. */
 const identifier = (text: string) => new RegExp(`(?<![\\w$#"'])${escaped(text)}(?![\\w$"'])`);
 
+/** Whether the new version of a file still has the name: defined at any level, imported, re-exported or unpacked. */
+function provides(source: string, name: string, file: string): boolean {
+  const patterns = definitionsFor(file)?.patterns ?? [];
+  if (source.split("\n").some((line) => definedName(line.trimStart(), patterns) === name)) return true;
+  const n = `(?<![\\w$])${escaped(name)}(?![\\w$])`;
+  // Bounded, so that a long line or a minified file cannot make the search quadratic.
+  const some = "{0,1000}";
+  const forms = [
+    `\\bas\\s+${n}`,
+    // Python: import name; from m import a, name; from m import (a, name); a, name = ...
+    `^[ \\t]*(?:from[ \\t]+[\\w.]+[ \\t]+)?import[ \\t]+(?:[\\w., \\t]${some}|\\([^)]${some})${n}`,
+    `^[(\\w, \\t]${some}${n}[\\w, \\t)]${some}=(?!=)`,
+    // JavaScript: import name from; import { name } from; export { name } from; const { name } = ...
+    `\\bimport\\s[^;"']${some}${n}[^;"']${some}\\bfrom\\b`,
+    `\\bexport\\s*\\{[^}]${some}${n}[^}]${some}\\}\\s*from\\b`,
+    `\\b(?:const|let|var)\\s*[{[][^;]${some}?${n}[^;]${some}?[}\\]]\\s*(?::[^=]${some})?=`,
+    // Rust: use a::name; use a::{b, name}
+    `\\buse\\s[^;]${some}${n}[^;]${some};`,
+    // Go: a member of a const, var or type group
+    ...(extname(file) === ".go"
+      ? [`^[ \\t]+${n}(?:[ \\t]*$|[ \\t]+[^\\n]*=|[ \\t]+(?:struct|interface|func)\\b)`]
+      : []),
+  ];
+  return forms.some((form) => new RegExp(form, "m").test(source));
+}
+
+/** Where a file explicitly takes the name from the module: "module.name" or an import of both. */
+function importOf(name: string, module: string): RegExp {
+  const [n, m] = [`(?<![\\w$])${escaped(name)}(?![\\w$])`, `(?<![\\w$])${escaped(module)}(?![\\w$])`];
+  const forms = [
+    `${m}(?:\\.|::(?:\\{[^}]{0,1000})?)${n}`,
+    `${m}[ \\t]+import[ \\t]*(?:\\([^)]{0,1000}|[^\\n(]{0,1000})${n}`,
+    `${n}[^;"'()]{0,1000}\\bfrom\\s*["'][^"'\\n]{0,1000}${m}(?:\\.\\w+)?["']`,
+  ];
+  return new RegExp(forms.join("|"));
+}
+
 /**
  * Find top-level names that the diff removes but the new version still uses, in the same file or in files that mention
  * its module. This reads text, not syntax: it is a hint, not a proof.
  */
 export function findDangling(hunks: Hunk[], tree: string, cwd: string): Facts["dangling"] {
-  const removed = new Map<string, { name: string; file: string }>();
-  const added = new Set<string>();
+  /** `file` is the old path, `path` the new one. */
+  const removed = new Map<string, { name: string; file: string; path: string }>();
+  const addedIn = new Map<string, Set<string>>();
   for (const hunk of hunks) {
     for (const line of hunk.lines) {
       const file = line[0] === "-" ? (hunk.oldFile ?? hunk.file) : hunk.file;
       const name = definedName(line.slice(1), definitionsFor(file)?.patterns ?? []);
       if (!name || name.length < 3) continue;
-      if (line[0] === "-") removed.set(`${file}\0${name}`, { name, file });
-      if (line[0] === "+") added.add(name);
+      if (line[0] === "-") removed.set(`${file}\0${name}`, { name, file, path: hunk.file });
+      if (line[0] === "+") addedIn.set(name, (addedIn.get(name) ?? new Set()).add(file));
     }
   }
-  const candidates = [...removed.values()].filter(({ name }) => !added.has(name));
+  const candidates = [...removed.values()];
   if (candidates.length === 0) return [];
 
   // Without lazy fetching: in a partial clone this would download every file.
@@ -130,18 +168,40 @@ export function findDangling(hunks: Hunk[], tree: string, cwd: string): Facts["d
   const files = (tryGit(["grep", "-l", "-z", "-w", "-I", "-F", "-f", "-", tree, "--"], options) ?? "")
     .split("\0")
     .filter((name) => name && definitionsFor(name));
-  const sources = readObjects(files, cwd);
+  const sources = new Map(
+    [...readObjects(files, cwd)].map(([object, source]) => [object.slice(tree.length + 1), source]),
+  );
+  const filesWith = new Map<string, string[]>(candidates.map(({ name }) => [name, []]));
+  for (const [path, source] of sources) {
+    for (const found of new Set(source.match(/\w+/g))) filesWith.get(found)?.push(path);
+  }
 
-  return candidates.flatMap(({ name, file }) => {
+  return candidates.flatMap(({ name, file, path: newFile }) => {
+    if (provides(sources.get(newFile) ?? "", name, newFile)) return [];
     const language = definitionsFor(file);
     const uses = identifier(name);
     const alias = new RegExp(`\\bas\\s+${escaped(name)}\\b`);
     const mentionsModule = word(moduleName(file));
+    const takesFrom = importOf(name, moduleName(file));
+    const newHomes = [...(addedIn.get(name) ?? [])];
+    // The module became a directory, such as util.py and util/parse.py: it can still provide the name.
+    if (newHomes.some((home) => dirname(home).split("/").includes(moduleName(file)))) return [];
     const references: string[] = [];
-    for (const [object, source] of sources) {
-      const path = object.slice(tree.length + 1);
+    for (const path of filesWith.get(name) ?? []) {
+      if (references.length >= MAX_REFERENCES) break;
+      const source = sources.get(path) ?? "";
       if (definitionsFor(path) !== language || !uses.test(source)) continue;
-      if (path !== file && !mentionsModule.test(source)) continue;
+      if (path !== newFile && !mentionsModule.test(source)) continue;
+      // If the diff also adds the name elsewhere, it probably moved. Then only a clear trace of the old place counts:
+      // another file takes it from there, or the old file does not know the new place. Scripts without imports and
+      // files of a Go package share their names.
+      const isScript = extname(path) === ".js" && !/^\s*import\b|\brequire\s*\(/m.test(source);
+      const knowsNewHome = () =>
+        isScript ||
+        newHomes.some(
+          (home) => word(moduleName(home)).test(source) || (extname(path) === ".go" && dirname(home) === dirname(path)),
+        );
+      if (newHomes.length > 0 && (path === newFile ? knowsNewHome() : !takesFrom.test(source))) continue;
       const lines = source.split("\n");
       // A file that defines the name itself, at any level, means its own.
       const isOwn = (line: string) =>
