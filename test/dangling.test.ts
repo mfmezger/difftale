@@ -96,6 +96,11 @@ test.each([
     'import { run } from "util";\nimport { run as r } from "@scope/util";\nimport { run as s } from "./x/util";\n',
   ],
   ["ts", 'import util from "./util";\nutil.run();\n'],
+  ["ts", 'function run() {}\n\nexport { run }\nexport { kept } from "./util"\n'],
+  ["ts", 'import * as util from "./util";\nfunction f(util: X) {\n  util.run();\n}\n'],
+  ["ts", 'const t = `\nimport { run } from "./util";\n`;\n'],
+  ["py", 'T = """\nfrom app.util import run\n"""\n'],
+  ["py", "from app import util\n\n\ndef f(util):\n    return util.run\n"],
 ])("does not take other uses in a %s file for this one: %j", (extension, user) => {
   const before = { [`app/util.${extension}`]: extension === "py" ? PY : TS, [`app/main.${extension}`]: user };
   expect(dangling(before, { [`app/util.${extension}`]: "\n" }).filter((entry) => entry.startsWith("run"))).toEqual([]);
@@ -107,6 +112,27 @@ test("does not judge an import that can mean another module", () => {
   expect(
     dangling({ "app/logging.py": PY, "main.py": "from logging import run\n" }, { "app/logging.py": "\n" }),
   ).toEqual([]);
+});
+
+test("does not blame a module whose package moved or that another app has too", () => {
+  const user = { "tests/a.py": "from pkg import run\n", "tests/b.py": "import mod\n\nmod.run()\n" };
+  const moved = { "pkg/__init__.py": undefined, "mod.py": undefined, "src/pkg/__init__.py": "def run(y):\n    pass\n" };
+  expect(dangling({ "pkg/__init__.py": PY, "mod.py": PY, ...user }, { ...moved, "src/mod.py": "run = 1\n" })).toEqual(
+    [],
+  );
+  const apps = {
+    "admin/src/utils.ts": TS,
+    "web/src/utils/index.ts": 'export * from "./dates";\n',
+    "web/src/utils/dates.ts": TS,
+    "web/src/page.ts": 'import { run } from "@/utils";\n',
+  };
+  expect(dangling(apps, { "admin/src/utils.ts": "export const kept = 1;\n" })).toEqual([]);
+});
+
+test("does not take an object of a package for its module of the same name", () => {
+  const before = { "app/__init__.py": "from .app import app\n", "app/app.py": `${PY}app = Flask()\n` };
+  const after = { "app/app.py": "kept = 1\napp = Flask()\n" };
+  expect(dangling({ ...before, "main.py": "from app import app\n\napp.run()\n" }, after)).toEqual([]);
 });
 
 test("accepts a module that became a directory, and a name that became a submodule", () => {

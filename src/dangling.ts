@@ -3,6 +3,8 @@ import { git, readObjects, tryGit } from "./git.js";
 import type { Facts, Hunk } from "./types.js";
 
 const MAX_REFERENCES = 3;
+/** Shorter names are rarely imported and match in every file. */
+const MIN_NAME = 3;
 
 /** What one import statement takes from another module. */
 interface Import {
@@ -16,6 +18,11 @@ interface Import {
   names: { name: string; offset: number }[];
   /** The expression that stands for the whole module, such as "util" after "from app import util". */
   namespace?: string;
+  /** "from app import util" can also mean a name that the package itself defines. */
+  submodule?: string;
+  /** Where the statement is in the file. */
+  start: number;
+  end: number;
 }
 
 interface Language {
@@ -36,6 +43,12 @@ function entries(list: string, start: number): { name: string; alias: string; of
   });
 }
 
+/** The position of a matched statement without its indentation. */
+const rangeOf = ({ 0: text, index }: RegExpExecArray) => ({
+  start: index + text.search(/\S/),
+  end: index + text.length,
+});
+
 const absolute = (module: string) => (module.includes("/") ? "end" : "near");
 
 function pythonImports(source: string, file: string): Import[] {
@@ -44,10 +57,11 @@ function pythonImports(source: string, file: string): Import[] {
     /^[ \t]*(?:from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]*(?:\(([^)]*)\)|([^\n#(]+))|import[ \t]+([^\n#]+))/gm;
   for (const match of source.matchAll(statement)) {
     const [text, dots = "", path = "", inParentheses, inLine, modules] = match;
+    const range = rangeOf(match);
     if (modules !== undefined) {
       for (const { name, alias } of entries(modules, 0)) {
         const module = name.replaceAll(".", "/");
-        result.push({ module, from: absolute(module), names: [], namespace: alias });
+        result.push({ module, from: absolute(module), names: [], namespace: alias, ...range });
       }
       continue;
     }
@@ -56,10 +70,18 @@ function pythonImports(source: string, file: string): Import[] {
     const from = dots ? "root" : absolute(module);
     const list = (inParentheses ?? inLine ?? "").replace(/#.*/g, (comment) => " ".repeat(comment.length));
     const names = entries(list, match.index + text.lastIndexOf(inParentheses ?? inLine ?? ""));
-    result.push({ module, from, names });
+    result.push({ module, from, names, ...range });
     // Each name can also be a module of the package.
     for (const { name, alias } of names) {
-      result.push({ module: posix.join(module, name), from: dots ? "root" : "end", names: [], namespace: alias });
+      const path = posix.join(module, name);
+      result.push({
+        module: path,
+        from: dots ? "root" : "end",
+        names: [],
+        namespace: alias,
+        submodule: name,
+        ...range,
+      });
     }
   }
   return result;
@@ -67,7 +89,7 @@ function pythonImports(source: string, file: string): Import[] {
 
 function scriptImports(source: string, file: string): Import[] {
   const result: Import[] = [];
-  const add = (clause: string, offset: number, path: string) => {
+  const add = (match: RegExpExecArray, clause: string, offset: number, path: string) => {
     const isRelative = path.startsWith(".");
     // "@/app/util" and "~/app/util" are common aliases of a source directory. Anything else is a package.
     if (!isRelative && !/^[@~]\//.test(path)) return;
@@ -75,22 +97,26 @@ function scriptImports(source: string, file: string): Import[] {
     const braces = /\{([^}]*)\}/.exec(clause);
     const names = braces ? entries(braces[1] ?? "", offset + braces.index + 1) : [];
     const namespace = /^(?:\*\s*as\s+)?([\w$]+)$/.exec(clause.trim())?.[1];
-    result.push({ module, from: isRelative ? "root" : "end", names, namespace });
+    result.push({ module, from: isRelative ? "root" : "end", names, namespace, ...rangeOf(match) });
   };
-  const statement = /^[ \t]*(import|export)\b([\w$\s,*{}]{0,5000}?)\bfrom\s*["']([^"'\n]+)["']/gm;
-  for (const { 0: text, 1: keyword = "", 2: clause = "", 3: path = "", index } of source.matchAll(statement)) {
+  const statement =
+    /^[ \t]*(import|export)\b((?:(?!\b(?:import|export)\b)[\w$\s,*{}]){0,5000}?)\bfrom\s*["']([^"'\n]+)["']/gm;
+  for (const match of source.matchAll(statement)) {
+    const [text, keyword = "", clause = "", path = ""] = match;
     // The default import of "./util" is a value of its own, not the module.
     if (/[{*]/.test(clause))
       add(
+        match,
         clause.replace(/^\s*type\b/, (type) => " ".repeat(type.length)),
-        index + text.indexOf(keyword) + keyword.length,
+        match.index + text.indexOf(keyword) + keyword.length,
         path,
       );
   }
   const required =
     /^[ \t]*(?:const|let|var)\s+(\{[^}=]{0,5000}\}|[\w$]+)\s*=\s*(?:await\s+import|require)\(\s*["']([^"'\n]+)["']\s*\)/gm;
-  for (const { 0: text, 1: clause = "", 2: path = "", index } of source.matchAll(required)) {
-    add(clause, index + text.indexOf(clause), path);
+  for (const match of source.matchAll(required)) {
+    const [text, clause = "", path = ""] = match;
+    add(match, clause, match.index + text.indexOf(clause), path);
   }
   return result;
 }
@@ -120,12 +146,13 @@ function modulePath(file: string): string {
   return path.replace(/(?:^|\/)(?:index|__init__)$/, "").replace(/\/$/, "");
 }
 
-/** Whether an import in the file `importer` can mean the module at `path`. */
-function means({ module, from }: Import, path: string, importer: string): boolean {
-  if (module === path) return true;
-  if (from === "root" || !module || !path.endsWith(`/${module}`)) return false;
-  return from === "end" || posix.dirname(path) === posix.dirname(importer);
-}
+const endsWithModule = ({ module, from }: Import, path: string) =>
+  module === path || (from !== "root" && module !== "" && path.endsWith(`/${module}`));
+
+/** Whether an import in the file `importer` probably means the module at `path`. */
+const means = (statement: Import, path: string, importer: string) =>
+  endsWithModule(statement, path) &&
+  (statement.module === path || statement.from !== "near" || posix.dirname(path) === posix.dirname(importer));
 
 /**
  * Find top-level names that the diff removes from a module although other files still import them from there, or use
@@ -140,7 +167,7 @@ export function findDangling(hunks: Hunk[], tree: string, cwd: string): Facts["d
     for (const line of lines) {
       if (line[0] !== "-") continue;
       const name = patterns.map((pattern) => pattern.exec(line.slice(1))?.[1]).find(Boolean);
-      if (name) removed.set(`${file}\0${name}`, { name, file, module: modulePath(file) });
+      if (name && name.length >= MIN_NAME) removed.set(`${file}\0${name}`, { name, file, module: modulePath(file) });
     }
   }
   if (removed.size === 0) return [];
@@ -149,13 +176,17 @@ export function findDangling(hunks: Hunk[], tree: string, cwd: string): Facts["d
   const env = { GIT_NO_LAZY_FETCH: "1" };
   const split = (output: string) => output.split("\0").filter((path) => languageOf(path));
   const input = [...removed.values()].map(({ name }) => `${name}\n`).join("");
-  const found = tryGit(["grep", "-l", "-z", "-w", "-I", "-F", "-f", "-", tree, "--"], { cwd, env, input }) ?? "";
+  // Without "-w", which is very slow on long lines. The words are compared below.
+  const found = tryGit(["grep", "-l", "-z", "-I", "-F", "-f", "-", tree, "--"], { cwd, env, input }) ?? "";
   const paths = split(git(["ls-tree", "-r", "-z", "--name-only", tree], { cwd }));
   const filesOf = new Map<string, string[]>();
   for (const path of paths) filesOf.set(modulePath(path), [...(filesOf.get(modulePath(path)) ?? []), path]);
 
   const modules = new Set([...removed.values()].map(({ module }) => module));
-  const own = [...modules].flatMap((module) => filesOf.get(module) ?? []).map((path) => `${tree}:${path}`);
+  const own = [...modules]
+    .flatMap((module) => [module, posix.dirname(module)])
+    .flatMap((module) => filesOf.get(module) ?? [])
+    .map((path) => `${tree}:${path}`);
   const objects = readObjects([...new Set([...split(found), ...own])], cwd);
   const sources = new Map([...objects].map(([object, source]) => [object.slice(tree.length + 1), source]));
 
@@ -178,31 +209,38 @@ export function findDangling(hunks: Hunk[], tree: string, cwd: string): Facts["d
     return { name, file, references };
   });
 
+  const packageHas = (module: string, name: string) =>
+    filesOf.get(posix.dirname(module))?.some((path) => word(name).test(sources.get(path) ?? ""));
   for (const [path, source] of candidates.size > 0 ? sources : []) {
-    let code: string | undefined;
+    const code = withoutText(source);
+    const report = (module: string, name: string, offset: number) => {
+      const references = candidates.get(module)?.get(name);
+      if (!references || references.length >= MAX_REFERENCES) return;
+      const reference = `${path}:${source.slice(0, offset).split("\n").length}`;
+      if (!references.includes(reference)) references.push(reference);
+    };
     for (const statement of languageOf(path)?.imports(source, path) ?? []) {
-      for (const [module, names] of candidates) {
-        if (!means(statement, module, path)) continue;
-        const refer = (name: string, offset: number) => {
-          const references = names.get(name);
-          if (!references || references.length >= MAX_REFERENCES) return;
-          // The import can also mean another module whose path ends the same.
-          const others = [...(modulesWith.get(name) ?? [])].filter((other) => other !== modulePath(path));
-          if (others.some((other) => means(statement, other, path))) return;
-          const reference = `${path}:${source.slice(0, offset).split("\n").length}`;
-          if (!references.includes(reference)) references.push(reference);
-        };
-        for (const { name, offset } of statement.names) refer(name, offset);
-        if (!statement.namespace) continue;
-        code ??= withoutText(source);
-        const namespace = statement.namespace.replace(/\W/g, "\\$&");
-        const use = new RegExp(`(?<![\\w$.])${namespace}\\.([\\w$]+)`, "g");
-        for (const match of code.matchAll(use)) refer(match[1] ?? "", match.index);
-      }
+      const module = [...candidates.keys()].find((candidate) => means(statement, candidate, path));
+      if (module === undefined || code[statement.start] === " ") continue; // the latter is inside a string
+      // The import can also mean another module, such as one of another app in the repository, or the new place.
+      if ([...filesOf.keys()].some((other) => other !== module && endsWithModule(statement, other))) continue;
+      for (const { name, offset } of statement.names) report(module, name, offset);
+
+      const { namespace, submodule, start, end } = statement;
+      if (!namespace || (submodule && packageHas(module, submodule))) continue;
+      // If the file mentions it without a member, it may be a parameter or variable of the same name.
+      const rest = code.slice(0, start) + " ".repeat(end - start) + code.slice(end);
+      if (word(namespace, "\\s*\\.").test(rest)) continue;
+      for (const match of rest.matchAll(word(namespace, "", "\\.([\\w$]+)")))
+        report(module, match[1] ?? "", match.index);
     }
   }
   return result.filter(({ references }) => references.length > 0);
 }
+
+/** Matches the text as a whole word that is no member itself: not before `not`, and with `then` after it. */
+const word = (text: string, not = "", then = "") =>
+  new RegExp(`(?<![\\w$.])${text.replace(/\W/g, "\\$&")}(?![\\w$]${not && `|${not}`})${then}`, "g");
 
 const stem = (file: string) => file.replace(/\.\w+$/, "");
 
