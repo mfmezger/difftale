@@ -21,7 +21,7 @@ It is for the author first, reviewing their own and agent-written branches. Then
 
 ## Principles
 
-1. **Nothing disappears.** Every hunk is on the page. What the model does not place is shown as "Unassigned", not hidden as "Mechanical".
+1. **Nothing disappears.** Every hunk is on the page, and the page names what `--exclude` or `--worktree` left out. Git attributes such as `-diff` do not hide lines. What the model does not place is shown as "Unassigned", not hidden as "Mechanical".
 2. **The model only cites ids.** Code on the page always comes from git, never from the model.
 3. **Facts before the model.** What can be computed (moved code, removed names) is computed and given to the model.
 4. **One file.** The HTML works offline and loads nothing.
@@ -36,10 +36,11 @@ git diff --> collect --> bundle.json --> write the story --> story.json --> rend
              (local)                     (coding agent)                     (local)
 ```
 
-- `bundle.json`: schema version, id (a hash of the hunks), base and head SHA, commit messages, excluded files, hunks with ids, computed facts.
+- `bundle.json`: schema version, id (a hash of the hunks), base and head SHA, commit messages, excluded files, uncommitted changes that could not be included, hunks with ids, computed facts.
 - `story.json`: the bundle's id, title, summary, chapters (why, how, hunks, tests), `mechanical`, checks. `assets/story.schema.json` defines it.
 - `render` checks the story against the bundle:
   - A violated schema, another bundle's id, and unknown or duplicate hunk ids are errors (exit code 3). No page is written.
+  - A bundle whose hunks no longer match its id is an error (exit code 1).
   - Missing hunks are a warning on stderr that lists the ids (exit code 0). The page shows them open under "Unassigned" and states their number at the top.
 
 ## CLI
@@ -91,8 +92,9 @@ The agent writes the story itself and can look things up in the repository. Wher
 
 ## Privacy
 
-- The CLI makes no network requests and needs no keys.
-- The coding agent reads the diff and the commit messages, so they reach its model provider. `--exclude` keeps files out.
+- The CLI makes no network requests and needs no keys. One exception is up to git: in a partial clone it fetches missing file contents from the remote.
+- The coding agent reads the diff and the commit messages, so they reach its model provider. `--exclude` keeps files out, and `--worktree` does not store their content anywhere. It does not filter commit messages.
+- `collect` does not change the working tree, any index, refs or configuration, and it runs no hooks. `--worktree` writes git objects, and runs the clean filters that `git add` would run, such as Git LFS.
 
 ## Milestones
 

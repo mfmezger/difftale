@@ -25,6 +25,8 @@ export interface Bundle {
   head: { ref: string; sha: string; tree: string; worktree: boolean };
   commits: { sha: string; message: string }[];
   excluded: string[];
+  /** Uncommitted changes that `--worktree` could not include, as phrases for the reader. */
+  omitted: string[];
   hunks: Hunk[];
 }
 

@@ -9,7 +9,8 @@ function current() {
 function mark() {
   const index = current();
   links.forEach((link, i) => {
-    link.toggleAttribute("aria-current", i === index);
+    if (i === index) link.setAttribute("aria-current", "true");
+    else link.removeAttribute("aria-current");
   });
 }
 

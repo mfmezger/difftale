@@ -1,13 +1,23 @@
 import { spawnSync } from "node:child_process";
 import { CliError } from "./types.js";
 
-interface GitOptions {
+export interface GitOptions {
   cwd: string;
+  /** Sent to stdin. */
+  input?: string;
   env?: Record<string, string>;
 }
 
-function spawnGit(args: string[], { cwd, env }: GitOptions, input?: string) {
-  return spawnSync("git", args, { cwd, env: { ...process.env, LC_ALL: "C", ...env }, input, maxBuffer: 2 ** 30 });
+/** Keeps git from running the repository's hooks. GIT_OPTIONAL_LOCKS below keeps it from refreshing an index. */
+const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+
+function spawnGit(args: string[], { cwd, env, input }: GitOptions) {
+  return spawnSync("git", [...QUIET, ...args], {
+    cwd,
+    env: { ...process.env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0", ...env },
+    input,
+    maxBuffer: 2 ** 30,
+  });
 }
 
 function run(args: string[], options: GitOptions) {
@@ -34,7 +44,8 @@ export function tryGit(args: string[], options: GitOptions): string | undefined 
 /** Read many "<tree>:<path>" objects with one git process. Whatever cannot be read is left out, even all of it. */
 export function readObjects(names: string[], cwd: string): Map<string, string> {
   const objects = new Map<string, string>();
-  const result = spawnGit(["cat-file", "--batch", "-z"], { cwd }, names.map((name) => `${name}\0`).join(""));
+  const input = names.map((name) => `${name}\0`).join("");
+  const result = spawnGit(["cat-file", "--batch", "-z"], { cwd, input });
   if (result.error) return objects;
   const { stdout } = result;
   let position = 0;

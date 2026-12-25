@@ -1,4 +1,4 @@
-import { chmodSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { expect, onTestFinished, test } from "vitest";
 import { collect } from "../src/collect.js";
 import { unquote } from "../src/diff.js";
@@ -187,9 +187,75 @@ test("--worktree sees ignored submodule bumps and warns about what it cannot inc
   const bundle = collect({ cwd: repo.dir, base: "HEAD", worktree: true, warn: (m) => warnings.push(m) });
   expect(bundle.hunks.map((h) => h.file)).toEqual(["a.txt", "sub"]);
   expect(warnings).toEqual([
-    "the nested repository nested/ is not included",
-    "uncommitted changes inside the submodule sub are not included",
+    "not included: the nested repository nested/",
+    "not included: uncommitted changes inside the submodule sub",
   ]);
+});
+
+test("--worktree names edits that git was told to hide", () => {
+  const repo = new Repo({ "a.txt": "a\n", "assumed.txt": "a\n", "skipped.txt": "a\n", "same.txt": "a\n" });
+  repo.git("update-index", "--assume-unchanged", "assumed.txt", "same.txt");
+  repo.git("update-index", "--skip-worktree", "skipped.txt");
+  repo.write({ "a.txt": "b\n", "assumed.txt": "b\n", "skipped.txt": "b\n", "same.txt": "a\n" });
+  const flags = repo.git("ls-files", "-v");
+  const bundle = collect({ cwd: repo.dir, base: "main", worktree: true });
+  expect(bundle.hunks.map((h) => h.file)).toEqual(["a.txt"]);
+  expect(bundle.omitted).toEqual([
+    "the change to assumed.txt, which git was told to hide",
+    "the change to skipped.txt, which git was told to hide",
+  ]);
+  expect(repo.git("ls-files", "-v")).toBe(flags);
+});
+
+test("--worktree neither stores nor needs to read excluded files, but names them", () => {
+  const repo = new Repo({ "a.txt": "a\n", "svc/old.env": "a\n", "svc/gone.env": "a\n", "svc/locked.env": "a\n" });
+  repo.write({ "a.txt": "b\n", "svc/old.env": "SECRET\n", "svc/new.env": "SECRET\n", "svc/locked.env": "b\n" });
+  repo.git("rm", "-q", "--cached", "svc/gone.env");
+  rmSync(`${repo.dir}/svc/gone.env`);
+  chmodSync(`${repo.dir}/svc/locked.env`, 0);
+  const warnings: string[] = [];
+  const bundle = collect({
+    cwd: `${repo.dir}/svc`,
+    base: "main",
+    worktree: true,
+    exclude: ["*.env"],
+    warn: (m) => warnings.push(m),
+  });
+  expect(bundle.hunks.map((h) => h.file)).toEqual(["a.txt"]);
+  expect(bundle.excluded).toEqual(["svc/gone.env", "svc/locked.env", "svc/new.env", "svc/old.env"]);
+  expect(warnings).toEqual([]);
+  const secret = repo.git("hash-object", "svc/new.env").trim();
+  expect(() => repo.git("cat-file", "-e", secret)).toThrow();
+});
+
+test("--worktree runs no hooks and leaves the indexes of submodules alone", () => {
+  const repo = new Repo({ "a.txt": "a\n" });
+  const sub = new Repo({ "s.txt": "s\n" });
+  repo.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", sub.dir, "sub");
+  repo.commit("add submodule");
+  const hook = `${repo.dir}/.git/hook.sh`;
+  repo.write({ ".git/hook.sh": `#!/bin/sh\ntouch "${repo.dir}/hook-ran"\n`, "a.txt": "b\n" });
+  chmodSync(hook, 0o755);
+  repo.git("config", "core.fsmonitor", hook);
+  repo.write({ ".git/hooks/post-index-change": readFileSync(hook) });
+  chmodSync(`${repo.dir}/.git/hooks/post-index-change`, 0o755);
+  utimesSync(`${repo.dir}/sub/s.txt`, 1, 1); // makes "git status" want to refresh the submodule's index
+  const index = readFileSync(`${repo.dir}/.git/modules/sub/index`);
+
+  collect({ cwd: repo.dir, base: "HEAD", worktree: true });
+  expect(existsSync(`${repo.dir}/hook-ran`)).toBe(false);
+  expect(readFileSync(`${repo.dir}/.git/modules/sub/index`).equals(index)).toBe(true);
+});
+
+test("attributes do not hide the lines of text files", () => {
+  const repo = new Repo({ "a.ts": "a\n" });
+  repo.write({ ".gitattributes": "*.ts -diff\n", "a.ts": "b\n" });
+  repo.commit("x");
+  const run = () => collect({ cwd: repo.dir, base: "main", head: "feature" }).hunks;
+  const hunks = run();
+  expect(hunks.find((h) => h.file === "a.ts")?.lines).toEqual(["-a", "+b"]);
+  repo.git("switch", "-q", "main");
+  expect(run()).toEqual(hunks);
 });
 
 test("--worktree copes with core.safecrlf and reports unreadable directories", () => {
@@ -202,7 +268,8 @@ test("--worktree copes with core.safecrlf and reports unreadable directories", (
   const warnings: string[] = [];
   const bundle = collect({ cwd: repo.dir, base: "main", worktree: true, warn: (m) => warnings.push(m) });
   expect(bundle.hunks.map((h) => h.file)).toEqual(["a.txt"]);
-  expect(warnings.join()).toContain("private");
+  expect(warnings).toEqual(["not included: the unreadable directory private/"]);
+  expect(bundle.omitted).toEqual(["the unreadable directory private/"]);
 });
 
 test("keeps different bytes different in files that are not UTF-8", () => {

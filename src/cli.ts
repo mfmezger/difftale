@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 import { asset } from "./assets.js";
-import { collect } from "./collect.js";
+import { collect, hashHunks } from "./collect.js";
 import { render } from "./render.js";
 import { checkStory, invalid } from "./story.js";
 import { BUNDLE_VERSION, type Bundle, CliError } from "./types.js";
@@ -69,6 +69,9 @@ function readBundle(path: string): Bundle {
   }
   if (bundle?.version !== BUNDLE_VERSION || !Array.isArray(bundle.hunks)) {
     throw new CliError(`${path} is not a bundle this version understands. Run difftale collect again.`);
+  }
+  if (hashHunks(bundle.hunks) !== bundle.id) {
+    throw new CliError(`The hunks in ${path} were changed after difftale collect. Run it again.`);
   }
   return bundle;
 }

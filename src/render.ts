@@ -98,7 +98,7 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
     });
   }
 
-  const { base, head, excluded } = bundle;
+  const { base, head, excluded, omitted } = bundle;
   const files = new Set(bundle.hunks.map((hunk) => hunk.file)).size;
   const page = html`<!doctype html>
 <html lang="en">
@@ -116,6 +116,7 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
 <p class="meta">${base.ref}...${head.ref} at ${head.sha.slice(0, 10)}${head.worktree && " plus uncommitted changes"} · ${plural(files, "file")} · ${plural(bundle.hunks.length, "hunk")}</p>
 ${unassigned.length > 0 && html`<p class="warning"><a href="#unassigned">${plural(unassigned.length, "hunk")} not covered by the story</a></p>`}
 ${excluded.length > 0 && html`<details class="warning"><summary>${plural(excluded.length, "changed file")} excluded from this page</summary><ul>${excluded.map((file) => html`<li><code>${file}</code></li>`)}</ul></details>`}
+${omitted.length > 0 && html`<details class="warning" open><summary>${plural(omitted.length, "uncommitted change")} not on this page</summary><ul>${omitted.map((change) => html`<li>${change}</li>`)}</ul></details>`}
 <div class="intro">
 <ul>${story.summary.map((point) => html`<li>${prose(point)}</li>`)}</ul>
 ${story.checks.length > 0 && html`<div class="checks"><h2>Check</h2><ul>${story.checks.map((c) => html`<li>${c.hunk && html`<a href="#${c.hunk}">${c.hunk}</a> `}${prose(c.text)}</li>`)}</ul></div>`}

@@ -12,6 +12,7 @@ const bundle: Bundle = {
   head: { ref: "x", sha: "1", tree: "2", worktree: false },
   commits: [],
   excluded: [],
+  omitted: [],
   hunks: [hunk("H1"), hunk("H2"), hunk("H3")],
 };
 

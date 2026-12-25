@@ -62,6 +62,22 @@ test("escapes code and story text", () => {
   expect(page).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
 });
 
+test("names on the page what --worktree could not include", () => {
+  const repo = new Repo({ "a.txt": "a\n" });
+  repo.write({ "a.txt": "b\n" });
+  repo.git("init", "-q", "nested");
+  const { page } = tell(repo, undefined, ["--worktree"]);
+  expect(page).toContain("1 uncommitted change not on this page");
+  expect(page).toContain("<li>the nested repository nested/</li>");
+});
+
+test("rejects a bundle whose code was changed", () => {
+  const { result, path } = tell(changedRepo(), (_, bundle) => bundle.hunks[0]?.lines.push("+invented"));
+  expect(result).toMatchObject({ status: 1, stdout: "" });
+  expect(result.stderr).toContain("were changed after difftale collect");
+  expect(existsSync(path)).toBe(false);
+});
+
 test("rejects an invalid story with exit code 3 and writes no page", () => {
   const { result, path } = tell(changedRepo(), (story) => story.mechanical.push("H1"));
   expect(result).toMatchObject({ status: 3, stdout: "" });

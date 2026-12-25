@@ -15,7 +15,7 @@ If you can start a subagent, give steps 2 and 3 to a fresh one: it keeps the dif
    - It compares `BASE...HEAD` and prints the path of `bundle.json`. BASE defaults to `origin/HEAD`.
    - `--head REF` explains another branch without checking it out.
    - `--worktree` includes uncommitted and untracked files.
-   - `--exclude` leaves files out, for example lockfiles or anything that must not reach a model. The page lists them. Patterns are relative to the current directory. Check the excluded count on stderr: a warning means a pattern matched nothing, so the file is still in the bundle.
+   - `--exclude` leaves files out, for example lockfiles or anything that must not reach a model. Do not open these files in the repository either. The page lists them, and commit messages stay in the bundle even if they mention an excluded file. Patterns are relative to the current directory. Check the excluded count on stderr: a warning means a pattern matched nothing, so the file is still in the bundle.
    - It names very large hunks on stderr. If such a file is generated or minified, collect again with `--exclude`. If it must stay on the page, look only at the part that changed instead of reading the whole hunk.
    - For a pull request, look up its source and target branch with the tool for that host, run `git fetch`, then pass `origin/<target>` as BASE and `--head origin/<source>`.
 
@@ -30,7 +30,7 @@ If you can start a subagent, give steps 2 and 3 to a fresh one: it keeps the dif
    - Exit code 3 means the story is invalid. Fix every listed problem and render again.
    - A warning about unassigned hunks means you forgot some. Place them properly once and render again. Do not move them to `mechanical` just to silence the warning.
 
-4. **Report.** Give the user the HTML path, the title, the chapter list and the checks in a few lines, plus any hunks still unassigned. Do not paste code.
+4. **Report.** Give the user the HTML path, the title, the chapter list and the checks in a few lines, plus any hunks still unassigned and any change that `collect` said is not included. Do not paste code.
 
 ## Writing rules
 
