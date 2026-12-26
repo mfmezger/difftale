@@ -22,7 +22,11 @@ difftale guide                          # how to write story.json
 difftale render bundle.json story.json  # prints the path of the page
 ```
 
-It needs Node 22 and git 2.41 or newer. `difftale --help` lists all options. The design is in [SPEC.md](SPEC.md).
+It needs Node 22 and git 2.41 or newer. `difftale --help` lists all options.
+
+On the page, click a line number to comment, then "Copy as prompt" to hand your comments back to the agent. Comments and "Reviewed" ticks stay in your browser.
+
+The design is in [SPEC.md](SPEC.md).
 
 The CLI sends nothing anywhere, but your agent reads the diff and the commit messages, so they reach its model provider. Use `--exclude` for files that must not. It does not filter commit messages: do not use difftale on a branch whose messages contain secrets.
 

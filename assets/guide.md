@@ -19,7 +19,7 @@ If you can start a subagent, give steps 2 and 3 to a fresh one: it keeps the dif
    - It names very large hunks on stderr. If such a file is generated or minified, collect again with `--exclude`. If it must stay on the page, look only at the part that changed instead of reading the whole hunk.
    - For a pull request, look up its source and target branch with the tool for that host, run `git fetch`, then pass `origin/<target>` as BASE and `--head origin/<source>`.
 
-2. **Write the story.** Read the whole bundle, in parts if it is long. Look things up in the repository when the diff does not explain itself, for example whether callers still fit. If `head.worktree` is false, read files with `git show <head.sha>:<path>`; the working directory may hold something else. Write `story.json` next to `bundle.json`.
+2. **Write the story.** Read the whole bundle, in parts if it is long. `facts` holds what was computed: `moved` code belongs in the same chapter as its counterpart, or needs a note that says where it went; `dangling` names were removed from a module, but other files still seem to take them from there. The page already lists those, so look at the references and add a check only if you can say more. Look things up in the repository when the diff does not explain itself, for example whether callers still fit. If `head.worktree` is false, read files with `git show <head.sha>:<path>`; the working directory may hold something else. Write `story.json` next to `bundle.json`.
 
 3. **Render.**
 

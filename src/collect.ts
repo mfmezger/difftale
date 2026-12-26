@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { findDangling } from "./dangling.js";
 import { parseDiff } from "./diff.js";
+import { findMoves } from "./facts.js";
 import { git, tryGit } from "./git.js";
 import { BUNDLE_VERSION, type Bundle, CliError, type Hunk } from "./types.js";
 import { snapshotWorktree } from "./worktree.js";
@@ -90,7 +92,7 @@ export function collect(options: CollectOptions): Bundle {
   const kept = new Set(names(pathspecs));
   const committed = exclude.length > 0 ? names([]).filter((name) => !kept.has(name)) : [];
   const excluded = [...new Set([...committed, ...uncommitted])].sort();
-  const hunks = kept.size > 0 ? parseDiff(diffTree(["-p", "-U3"], pathspecs)) : [];
+  const hunks = kept.size > 0 ? parseDiff(diffTree(["-p", "-U3", "--full-index"], pathspecs)) : [];
   if (hunks.length === 0) {
     const reason = excluded.length > 0 ? `; ${excluded.length} changed files are excluded` : "";
     throw new CliError(`No changes between ${baseRef} and ${headRef}${reason}.`);
@@ -109,6 +111,7 @@ export function collect(options: CollectOptions): Bundle {
       .map((entry) => ({ sha: entry.slice(0, entry.indexOf("\n")), message: entry.slice(entry.indexOf("\n")).trim() })),
     excluded,
     omitted,
+    facts: { moved: findMoves(hunks), dangling: findDangling(hunks, tree, repo) },
     hunks,
   };
 }
