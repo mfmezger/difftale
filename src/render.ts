@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { asset } from "./assets.js";
+import { asset, fontFaces } from "./assets.js";
 import { movedLines } from "./facts.js";
 import { readObjects } from "./git.js";
 import { Highlighter, language, type Token } from "./highlight.js";
 import { type Html, html, prose, raw } from "./html.js";
 import { changedSpans, pairLines, type Spans } from "./intraline.js";
+import { changeMap, flowChart, sizeOf, sizeText } from "./overview.js";
 import type { Bundle, Facts, Hunk, HunkRef, Story } from "./types.js";
 
 type Side = "old" | "new";
@@ -55,6 +56,12 @@ interface HunkFacts {
   movedLines: Set<number>;
 }
 
+/** A path with its directory toned down. */
+const path = (file: string) => {
+  const name = file.lastIndexOf("/") + 1;
+  return html`${name > 0 && html`<span class="dir">${file.slice(0, name)}</span>`}${file.slice(name)}`;
+};
+
 async function renderHunk(hunk: Hunk, sources: Sources, facts: HunkFacts): Promise<Html> {
   const [oldLines, newLines] = await Promise.all([sources(hunk, "old"), sources(hunk, "new")]);
   // Show line endings only where they differ within the hunk; otherwise they are noise.
@@ -87,7 +94,7 @@ async function renderHunk(hunk: Hunk, sources: Sources, facts: HunkFacts): Promi
     return html` <a href="#${other}" title="${lines} lines">${label} ${other}</a>`;
   });
   return html`<article class="hunk" id="${hunk.id}" data-key="${facts.key}" data-file="${hunk.file}">
-<header><span class="path">${hunk.oldFile && html`${hunk.oldFile} → `}${hunk.file}</span>${moves} <a href="#${hunk.id}">${hunk.id}</a></header>
+<header><span class="path">${hunk.oldFile && html`${path(hunk.oldFile)} → `}${path(hunk.file)}</span><span class="size">${sizeText(sizeOf([hunk]))}</span>${moves} <a href="#${hunk.id}">${hunk.id}</a></header>
 ${hunk.info && html`<p class="info">${hunk.info.join(" · ")}</p>`}
 ${rows.length > 0 && html`<div class="scroll"><table>${rows}</table></div>`}
 </article>`;
@@ -109,6 +116,15 @@ function hunkKeys(hunks: Hunk[]): Map<string, string> {
       return [id, counts.get(key) === 1 ? key : `${key}-${oldStart}`];
     }),
   );
+}
+
+interface Section {
+  id: string;
+  number?: number;
+  title: Html;
+  ids: string[];
+  tests: string[];
+  body: Html;
 }
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -135,17 +151,24 @@ export async function render(bundle: Bundle, story: Story, unassigned: string[])
   /** Changes when any of the hunks does, so that a "reviewed" tick expires. */
   const sectionKey = (ids: string[]) => hash(ids.map((id) => keys.get(id)).sort());
 
+  const asked = (id: string) => story.checks.filter(({ hunk }) => hunk === id);
   const rows = (refs: HunkRef[]) =>
-    refs.map(({ id, note }) => html`<div class="row"><p class="note">${note && prose(note)}</p>${hunks.get(id)}</div>`);
+    refs.map(
+      ({ id, note }) =>
+        html`<div class="row"><div class="notes">${note && html`<p class="note">${prose(note)}</p>`}${asked(id).map(({ text }) => html`<p class="note ask"><strong>Check</strong> ${prose(text)}</p>`)}</div>${hunks.get(id)}</div>`,
+    );
   const list = (ids: string[]) => ids.map((id) => hunks.get(id));
 
-  const sections = story.chapters.map((chapter, i) => {
+  const sections: Section[] = story.chapters.map((chapter, i) => {
     const tests = chapter.tests ?? [];
     return {
       id: `c${i + 1}`,
-      title: html`${i + 1}. ${prose(chapter.title)}`,
-      ids: [...chapter.hunks, ...tests].map(({ id }) => id),
+      number: i + 1,
+      title: prose(chapter.title),
+      ids: chapter.hunks.map(({ id }) => id),
+      tests: tests.map(({ id }) => id),
       body: html`<p class="why">${prose(chapter.why)}</p>
+${chapter.flow && flowChart(chapter.flow)}
 ${chapter.how && chapter.how.length > 0 && html`<ul class="how">${chapter.how.map((point) => html`<li>${prose(point)}</li>`)}</ul>`}
 ${rows(chapter.hunks)}
 ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${rows(tests)}</details>`}`,
@@ -156,7 +179,8 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
       id: "unassigned",
       title: html`Unassigned`,
       ids: unassigned,
-      body: html`<p class="why">The story does not mention these hunks. Read them yourself.</p>${list(unassigned)}`,
+      tests: [],
+      body: html`<p class="why">The story does not mention these hunks. Read them yourself.</p><div class="list">${list(unassigned)}</div>`,
     });
   }
   if (story.mechanical.length > 0) {
@@ -164,35 +188,48 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
       id: "mechanical",
       title: html`Mechanical`,
       ids: story.mechanical,
+      tests: [],
       body: html`<details><summary>${plural(story.mechanical.length, "hunk")} marked as needing no explanation</summary>${list(story.mechanical)}</details>`,
     });
   }
 
   const { base, head, excluded, omitted } = bundle;
+  const byId = new Map(bundle.hunks.map((hunk) => [hunk.id, hunk]));
+  const pick = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? []);
+  const heading = ({ number, title }: Section) =>
+    html`${number && html`<span class="number">${number}</span> `}<span>${title}</span>`;
+  const questioned = new Set(story.checks.flatMap(({ hunk }) => hunk ?? []));
+  const map = changeMap(
+    sections.map((s) => ({ id: s.id, title: heading(s), hunks: pick(s.ids), tests: pick(s.tests) })),
+    questioned,
+  );
   const files = new Set(bundle.hunks.map((hunk) => hunk.file)).size;
   const page = html`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:">
 <title>${story.title}</title>
-<style>${raw(asset("page.css"))}${raw(highlighter.css())}</style>
+<style>${raw(fontFaces())}${raw(asset("page.css"))}${raw(highlighter.css())}</style>
 </head>
 <body data-key="${hash(bundle.repo, base.ref, head.ref)}" data-ref="${head.ref}" data-sha="${head.sha}"${head.worktree && html` data-worktree`}>
-<nav aria-label="Chapters">${sections.map((s) => html`<a href="#${s.id}"><span>${s.title}</span><span class="count">${s.ids.length}</span></a>`)}<div id="tools"></div></nav>
+<nav aria-label="Chapters">${sections.map((s) => html`<a href="#${s.id}">${heading(s)}</a>`)}<div id="tools"></div></nav>
 <main>
+<header class="cover">
 <h1>${prose(story.title)}</h1>
-<p class="meta">${base.ref}...${head.ref} at ${head.sha.slice(0, 10)}${head.worktree && " plus uncommitted changes"} · ${plural(files, "file")} · ${plural(bundle.hunks.length, "hunk")}</p>
+<ul class="summary">${story.summary.map((point) => html`<li>${prose(point)}</li>`)}</ul>
+<p class="meta"><span>${base.ref}...${head.ref} at ${head.sha.slice(0, 10)}${head.worktree && " plus uncommitted changes"}</span> <span>${plural(files, "file")}</span> <span>${plural(bundle.hunks.length, "hunk")}</span> <span>${sizeText(sizeOf(bundle.hunks))}</span></p>
+</header>
 ${unassigned.length > 0 && html`<p class="warning"><a href="#unassigned">${plural(unassigned.length, "hunk")} not covered by the story</a></p>`}
 ${excluded.length > 0 && html`<details class="warning"><summary>${plural(excluded.length, "changed file")} excluded from this page</summary><ul>${excluded.map((file) => html`<li><code>${file}</code></li>`)}</ul></details>`}
 ${omitted.length > 0 && html`<details class="warning" open><summary>${plural(omitted.length, "uncommitted change")} not on this page</summary><ul>${omitted.map((change) => html`<li>${change}</li>`)}</ul></details>`}
 <div id="outdated"></div>
 <div class="intro">
-<ul>${story.summary.map((point) => html`<li>${prose(point)}</li>`)}</ul>
-${story.checks.length + dangling.length > 0 && html`<div class="checks"><h2>Check</h2><ul>${story.checks.map((c) => html`<li>${c.hunk && html`<a href="#${c.hunk}">${c.hunk}</a> `}${prose(c.text)}</li>`)}${dangling.map(({ name, file, references }) => html`<li>Removed from <code>${file}</code> but apparently still used: <code>${name}</code> in ${references.join(", ")}</li>`)}</ul></div>`}
+<div><h2>The change</h2>${map}</div>
+${story.checks.length + dangling.length > 0 && html`<div class="checks"><h2>Check before you approve</h2><ol>${story.checks.map((c) => html`<li>${prose(c.text)}${c.hunk && html` <a href="#${c.hunk}">${c.hunk}</a>`}</li>`)}${dangling.map(({ name, file, references }) => html`<li>Removed from <code>${file}</code> but apparently still used: <code>${name}</code> in ${references.join(", ")}</li>`)}</ol></div>`}
 </div>
-${sections.map((s) => html`<section id="${s.id}" data-key="${sectionKey(s.ids)}"><h2>${s.title}</h2>${s.body}</section>`)}
+${sections.map((s) => html`<section id="${s.id}" data-key="${sectionKey([...s.ids, ...s.tests])}"><h2>${heading(s)}</h2>${s.body}</section>`)}
 </main>
 <script>${raw(asset("page.js"))}</script>
 </body>

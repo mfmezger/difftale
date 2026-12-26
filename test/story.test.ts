@@ -38,6 +38,16 @@ test.each([
   ],
   ["a wrong type", { summary: "text" }, "story.summary: expected array, got string"],
   ["an empty text", { title: " " }, "story.title: must not be empty"],
+  [
+    "an unknown kind of step",
+    { chapters: [{ title: "t", why: "w", hunks: [{ id: "H1" }], flow: { after: [{ text: "s", kind: "x" }] } }] },
+    "story.chapters[0].flow.after[0].kind: must be one of new, gone, problem",
+  ],
+  [
+    "an unknown hunk in a step",
+    { chapters: [{ title: "t", why: "w", hunks: [{ id: "H1" }], flow: { after: [{ text: "s", hunk: "H9" }] } }] },
+    "story.chapters[0].flow.after[0].hunk: unknown hunk H9",
+  ],
   ["an empty chapter", { chapters: [{ title: "t", why: "w", hunks: [] }] }, "story.chapters[0]: has no hunks"],
 ])("rejects %s", (_, change, message) => {
   expect(() => checkStory({ ...storyFor(bundle), ...change }, bundle)).toThrow(message);

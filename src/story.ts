@@ -8,12 +8,14 @@ interface Schema {
   properties?: Record<string, Schema>;
   items?: Schema;
   minLength?: number;
+  enum?: string[];
 }
 
 function schemaProblems(value: unknown, schema: Schema, path: string): string[] {
   const type = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
   if (type !== schema.type) return [`${path}: expected ${schema.type}, got ${type}`];
   if (typeof value === "string") {
+    if (schema.enum && !schema.enum.includes(value)) return [`${path}: must be one of ${schema.enum.join(", ")}`];
     return value.trim().length < (schema.minLength ?? 0) ? [`${path}: must not be empty`] : [];
   }
   if (Array.isArray(value)) {
@@ -52,6 +54,12 @@ export function checkStory(value: unknown, bundle: Bundle): { story: Story; unas
     const path = `story.chapters[${i}]`;
     for (const { id } of chapter.hunks) place(id, `${path}.hunks`);
     for (const { id } of chapter.tests ?? []) place(id, `${path}.tests`);
+    for (const side of ["before", "after"] as const) {
+      for (const [j, { hunk }] of (chapter.flow?.[side] ?? []).entries()) {
+        if (hunk !== undefined && !known.has(hunk))
+          problems.push(`${path}.flow.${side}[${j}].hunk: unknown hunk ${hunk}`);
+      }
+    }
     if (chapter.hunks.length + (chapter.tests?.length ?? 0) === 0) problems.push(`${path}: has no hunks`);
   }
   for (const id of story.mechanical) place(id, "story.mechanical");

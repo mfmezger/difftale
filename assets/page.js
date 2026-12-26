@@ -280,6 +280,8 @@ function setView(split) {
   refresh();
 }
 
+const progress = element("p", { className: "progress" });
+
 const boxes = sections.map((section) => {
   const box = element("input", { type: "checkbox" });
   box.onchange = () => {
@@ -332,6 +334,9 @@ function refresh() {
     box.checked = done.has(sections[i].dataset.key);
     links[i].classList.toggle("done", box.checked);
   }
+  const count = boxes.filter((box) => box.checked).length;
+  progress.textContent = `${count} of ${boxes.length} reviewed`;
+  progress.style.setProperty("--done", `${(count / Math.max(1, boxes.length)) * 100}%`);
   view.textContent = isSplit() ? "Unified (s)" : "Side by side (s)";
   copy.textContent = current.length === 0 ? "Copy as prompt" : `Copy as prompt (${current.length})`;
   copy.disabled = current.length === 0;
@@ -379,6 +384,7 @@ for (const hunk of hunks.values()) {
   fold(hunk);
 }
 document.getElementById("tools").append(
+  progress,
   view,
   copy,
   element("p", {

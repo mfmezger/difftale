@@ -29,6 +29,50 @@
             "description": "2-4 bullets, at most 25 words each; for chapters with 4 or more hunks or a non-obvious mechanism",
             "items": { "type": "string", "minLength": 1 }
           },
+          "flow": {
+            "type": "object",
+            "description": "a drawing of the steps before and after; only if a request path, an order of steps or a responsibility changes",
+            "required": ["after"],
+            "additionalProperties": false,
+            "properties": {
+              "before": {
+                "type": "array",
+                "description": "2-6 steps; leave it out if there was nothing before",
+                "items": {
+                  "type": "object",
+                  "required": ["text"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": { "type": "string", "minLength": 1, "description": "at most 7 words" },
+                    "kind": {
+                      "type": "string",
+                      "enum": ["new", "gone", "problem"],
+                      "description": "only for steps that stand out: added by the change, removed by it, or what went wrong before"
+                    },
+                    "hunk": { "type": "string", "description": "id of the hunk that shows it" }
+                  }
+                }
+              },
+              "after": {
+                "type": "array",
+                "description": "2-6 steps",
+                "items": {
+                  "type": "object",
+                  "required": ["text"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": { "type": "string", "minLength": 1, "description": "at most 7 words" },
+                    "kind": {
+                      "type": "string",
+                      "enum": ["new", "gone", "problem"],
+                      "description": "only for steps that stand out: added by the change, removed by it, or what went wrong before"
+                    },
+                    "hunk": { "type": "string", "description": "id of the hunk that shows it" }
+                  }
+                }
+              }
+            }
+          },
           "hunks": {
             "type": "array",
             "items": {

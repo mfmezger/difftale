@@ -37,7 +37,7 @@ git diff --> collect --> bundle.json --> write the story --> story.json --> rend
 ```
 
 - `bundle.json`: schema version, id (a hash of the hunks), base and head SHA, commit messages, excluded files, uncommitted changes that could not be included, hunks with ids, [computed facts](#computed-facts).
-- `story.json`: the bundle's id, title, summary, chapters (why, how, hunks, tests), `mechanical`, checks. `assets/story.schema.json` defines it.
+- `story.json`: the bundle's id, title, summary, chapters (why, how, flow, hunks, tests), `mechanical`, checks. `assets/story.schema.json` defines it.
 - `render` checks the story against the bundle:
   - A violated schema, another bundle's id, and unknown or duplicate hunk ids are errors (exit code 3). No page is written.
   - A bundle whose hunks no longer match its id is an error (exit code 1).
@@ -69,6 +69,10 @@ difftale guide                           instructions and JSON schema for the ag
 
 ## Reading
 
+- The page opens with the title, the summary and a map of the change: one row per chapter, one tile per hunk, as wide as the hunk is long. It shows what was added and removed, which hunks are tests and which ones a check is about. The map is computed.
+- A chapter can have a `flow`: the steps before and after the change. The agent names the steps, `render` draws them.
+- A check is also shown next to the hunk it is about.
+- Headings use the fonts Grenze and Grenze Gotisch (SIL Open Font License), embedded in the page. Blue is the only accent; red and green are reserved for the diff.
 - Unified or side-by-side view (`s`). The words that changed within a line are marked.
 - Long hunks are folded behind a button that says how many lines it hides.
 - Every chapter has a "Reviewed" tick. `j`/`k` move between chapters, `n` to the next one without a tick.

@@ -44,10 +44,23 @@ export interface HunkRef {
   note?: string;
 }
 
+/** One step of a process the change affects. */
+export interface Step {
+  text: string;
+  kind?: "new" | "gone" | "problem";
+  hunk?: string;
+}
+
+export interface Flow {
+  before?: Step[];
+  after: Step[];
+}
+
 export interface Chapter {
   title: string;
   why: string;
   how?: string[];
+  flow?: Flow;
   hunks: HunkRef[];
   tests?: HunkRef[];
 }

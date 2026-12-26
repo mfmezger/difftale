@@ -126,7 +126,7 @@ test("comments and ticks survive a new run and expire when their code changes", 
   repo.write({ "0.txt": "shifts the ids\n", "a.ts": "const a = 3;\nkeep();\n" });
   repo.commit("y");
   const second = open(await pageOf(repo), { stored: first.storage() });
-  expect(texts(second.all("nav a.done span:first-child"))).toEqual(["3. H3", "4. H4"]);
+  expect(texts(second.all("nav a.done"))).toEqual(["3 H3", "4 H4"]);
   expect(texts(second.all("article .text p"))).toEqual(["on b"]);
   expect(second.document.querySelector("#outdated")?.textContent).toMatch(/a\.ts:1.*const a = 2;.*on a/s);
   second.press("Copy as prompt (1)");
@@ -274,6 +274,54 @@ test("a tick on a binary file expires when the file changes again", async () => 
   page.all("section input")[0]?.click();
   expect(open(first, { stored: page.storage() }).all("nav a.done")).toHaveLength(1);
   expect(open(await run("\0three"), { stored: page.storage() }).all("nav a.done")).toEqual([]);
+});
+
+test("the map shows every hunk with its size, tests and checks", async () => {
+  const page = open(
+    await pageOf(makeRepo(), (story) => {
+      story.chapters = [{ title: "All", why: "x", hunks: [{ id: "H1" }, { id: "H2" }], tests: [{ id: "H3" }] }];
+      story.checks = [{ text: "Is it <b>right</b>?", hunk: "H2" }];
+    }),
+  );
+  const tiles = page.all(".tile").map((tile) => [tile.getAttribute("href"), tile.className, tile.title]);
+  expect(tiles).toEqual([
+    ["#H1", "tile", "H1 a.ts: +1 −1"],
+    ["#H2", "tile asked", "H2 b.txt: +0 −1"],
+    ["#H3", "tile test", "H3 long.txt: +100 −0"],
+  ]);
+  expect(texts(page.all(".map .size"))).toEqual(["+101 −2"]);
+  expect(page.all(".row .ask").map((node) => node.textContent)).toEqual(["Check Is it <b>right</b>?"]);
+});
+
+test("the map sums up what does not fit in a row", async () => {
+  const repo = new Repo({ "a.txt": "x\n" });
+  repo.write(Object.fromEntries(Array.from({ length: 130 }, (_, i) => [`f${i}.txt`, "a\n"])));
+  repo.commit("x");
+  const page = open(
+    await pageOf(repo, (story) => {
+      story.mechanical = story.chapters.flatMap(({ hunks }) => hunks.map(({ id }) => id));
+      story.chapters = [];
+    }),
+  );
+  expect(page.all(".tile")).toHaveLength(101);
+  expect(page.all(".tile").at(-1)?.title).toBe("30 more hunks: +30 −0");
+});
+
+test("draws the steps before and after, and counts what is reviewed", async () => {
+  const page = open(
+    await pageOf(makeRepo(), (story) => {
+      const flow = {
+        before: [{ text: "Load `a`", kind: "problem" as const }],
+        after: [{ text: "Load <i>b</i>", kind: "new" as const, hunk: "H1" }, { text: "Save" }],
+      };
+      story.chapters = story.chapters.map((chapter, i) => (i === 0 ? { ...chapter, flow } : chapter));
+    }),
+  );
+  expect(texts(page.all(".lane h3"))).toEqual(["Before", "After"]);
+  expect(texts(page.all(".lane li"))).toEqual(["ProblemLoad a", "NewLoad <i>b</i>", "Save"]);
+  expect(page.all(".lane a").map((link) => link.getAttribute("href"))).toEqual(["#H1"]);
+  page.all("section input")[0]?.click();
+  expect(page.document.querySelector(".progress")?.textContent).toBe("1 of 3 reviewed");
 });
 
 test("shortcuts do nothing while typing", async () => {
