@@ -69,13 +69,14 @@ difftale guide                           instructions and JSON schema for the ag
 
 ## Reading
 
-- The page opens with the title, the summary and a map of the change: one row per chapter, one tile per hunk, as wide as the hunk is long. It shows what was added and removed, which hunks are tests and which ones a check is about. The map is computed.
-- A chapter can have a `flow`: the steps before and after the change. The agent names the steps, `render` draws them.
+- The page opens with the title, the summary and a picture of the diff: every hunk a building, every line a stroke in its real indent and length. A large diff is thinned out evenly. The picture is decoration; everything in it is also in the text.
+- Below it is a map of the change: one row per chapter, one tile per hunk, as wide as the hunk is long. It shows what was added and removed, which hunks are tests and which ones a check is about. The map is computed.
+- A chapter can have a `flow`: the steps before and after the change. The agent names the steps, `render` draws them and puts equal steps below each other.
 - A check is also shown next to the hunk it is about.
 - Headings use the fonts Grenze and Grenze Gotisch (SIL Open Font License), embedded in the page. Blue is the only accent; red and green are reserved for the diff.
 - Unified or side-by-side view (`s`). The words that changed within a line are marked.
 - Long hunks are folded behind a button that says how many lines it hides.
-- Every chapter has a "Reviewed" tick. `j`/`k` move between chapters, `n` to the next one without a tick.
+- Every chapter has a "Reviewed" tick. `j`/`k` move between chapters, `n` to the next one without a tick. The page ends with the chapters still to review.
 - Without JavaScript the page is complete: unified, unfolded, without comments and ticks.
 
 ## Comments

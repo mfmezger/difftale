@@ -58,13 +58,52 @@ export function changeMap(rows: MapRow[], questioned: Set<string>): Html {
 
 const SIGNS: Record<NonNullable<Step["kind"]>, string> = { new: "New", gone: "Gone", problem: "Problem" };
 
-/** The steps before and after the change, as two lanes. */
+type Column = [before: Step | undefined, after: Step | undefined];
+
+/** Put equal steps in the same column. What differs between two of them is paired in order. */
+export function alignSteps(before: Step[], after: Step[]): Column[] {
+  const same = (i: number, j: number) => before[i]?.text === after[j]?.text;
+  // Length of the longest common subsequence from (i, j) on.
+  const common = Array.from({ length: before.length + 1 }, () => new Array<number>(after.length + 1).fill(0));
+  const at = (i: number, j: number) => common[i]?.[j] ?? 0;
+  for (let i = before.length - 1; i >= 0; i--) {
+    for (let j = after.length - 1; j >= 0; j--) {
+      const row = common[i];
+      if (row) row[j] = same(i, j) ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+    }
+  }
+  const columns: Column[] = [];
+  let [gone, added]: [Step[], Step[]] = [[], []];
+  const flush = () => {
+    // A new step has no counterpart unless something was removed or went wrong at this point.
+    for (let k = 0; k < Math.max(gone.length, added.length); k++) columns.push([gone[k], added[k]]);
+    [gone, added] = [[], []];
+  };
+  let [i, j] = [0, 0];
+  while (i < before.length || j < after.length) {
+    if (i < before.length && j < after.length && same(i, j)) {
+      flush();
+      columns.push([before[i++], after[j++]]);
+    } else if (j >= after.length || (i < before.length && at(i + 1, j) >= at(i, j + 1))) gone.push(before[i++] as Step);
+    else added.push(after[j++] as Step);
+  }
+  flush();
+  return columns;
+}
+
+/** The steps before and after the change, as two lanes with equal steps below each other. */
 export function flowChart({ before = [], after }: Flow): Html {
-  const lane = (title: string, steps: Step[]) =>
-    steps.length > 0 &&
-    html`<div class="lane"><h3>${title}</h3><ol>${steps.map(({ text, kind, hunk }) => {
+  const columns = before.length > 0 ? alignSteps(before, after) : after.map((step): Column => [undefined, step]);
+  const lane = (title: string, side: 0 | 1) => {
+    const steps = columns.map((column, i) => {
+      const step = column[side];
+      if (!step) return undefined;
+      const { text, kind, hunk } = step;
+      const isSame = !kind && column[0]?.text === column[1]?.text;
       const label = html`${kind && html`<small>${SIGNS[kind]}</small>`}${prose(text)}`;
-      return html`<li class="${kind}">${hunk ? html`<a href="#${hunk}">${label}</a>` : html`<span>${label}</span>`}</li>`;
-    })}</ol></div>`;
-  return html`<div class="flow">${lane("Before", before)}${lane("After", after)}</div>`;
+      return html`<li class="${kind ?? (isSame && "same")}" style="${raw(`--c:${i + 1}`)}">${hunk ? html`<a href="#${hunk}">${label}</a>` : html`<span>${label}</span>`}</li>`;
+    });
+    return html`<div class="lane"><h3>${title}</h3><ol style="${raw(`--n:${columns.length}`)}">${steps}</ol></div>`;
+  };
+  return html`<div class="flow">${before.length > 0 && lane("Before", 0)}${lane("After", 1)}</div>`;
 }

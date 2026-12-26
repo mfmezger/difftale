@@ -6,6 +6,7 @@ import { Highlighter, language, type Token } from "./highlight.js";
 import { type Html, html, prose, raw } from "./html.js";
 import { changedSpans, pairLines, type Spans } from "./intraline.js";
 import { changeMap, flowChart, sizeOf, sizeText } from "./overview.js";
+import { skyline } from "./skyline.js";
 import type { Bundle, Facts, Hunk, HunkRef, Story } from "./types.js";
 
 type Side = "old" | "new";
@@ -122,10 +123,23 @@ interface Section {
   id: string;
   number?: number;
   title: Html;
+  why?: Html;
   ids: string[];
   tests: string[];
   body: Html;
 }
+
+/** A title that does not break inside a word such as "re-uploaded". */
+const headline = (title: string) =>
+  title
+    .split(/(`[^`]+`)/)
+    .map((part, i) =>
+      i % 2
+        ? prose(part)
+        : part
+            .split(/(\S+-\S+)/)
+            .map((word, j) => (j % 2 && word.length < 18 ? html`<span class="together">${word}</span>` : word)),
+    );
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -167,8 +181,8 @@ export async function render(bundle: Bundle, story: Story, unassigned: string[])
       title: prose(chapter.title),
       ids: chapter.hunks.map(({ id }) => id),
       tests: tests.map(({ id }) => id),
-      body: html`<p class="why">${prose(chapter.why)}</p>
-${chapter.flow && flowChart(chapter.flow)}
+      why: prose(chapter.why),
+      body: html`${chapter.flow && flowChart(chapter.flow)}
 ${chapter.how && chapter.how.length > 0 && html`<ul class="how">${chapter.how.map((point) => html`<li>${prose(point)}</li>`)}</ul>`}
 ${rows(chapter.hunks)}
 ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${rows(tests)}</details>`}`,
@@ -180,7 +194,8 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
       title: html`Unassigned`,
       ids: unassigned,
       tests: [],
-      body: html`<p class="why">The story does not mention these hunks. Read them yourself.</p><div class="list">${list(unassigned)}</div>`,
+      body: html`<div class="list">${list(unassigned)}</div>`,
+      why: html`The story does not mention these hunks. Read them yourself.`,
     });
   }
   if (story.mechanical.length > 0) {
@@ -198,6 +213,10 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
   const pick = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? []);
   const heading = ({ number, title }: Section) =>
     html`${number && html`<span class="number">${number}</span> `}<span>${title}</span>`;
+  const factsOf = ({ ids, tests }: Section) => {
+    const all = pick([...ids, ...tests]);
+    return html`<span>${sizeText(sizeOf(all))}</span> <span>${plural(new Set(all.map(({ file }) => file)).size, "file")}</span>`;
+  };
   const questioned = new Set(story.checks.flatMap(({ hunk }) => hunk ?? []));
   const map = changeMap(
     sections.map((s) => ({ id: s.id, title: heading(s), hunks: pick(s.ids), tests: pick(s.tests) })),
@@ -217,9 +236,10 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
 <nav aria-label="Chapters">${sections.map((s) => html`<a href="#${s.id}">${heading(s)}</a>`)}<div id="tools"></div></nav>
 <main>
 <header class="cover">
-<h1>${prose(story.title)}</h1>
-<ul class="summary">${story.summary.map((point) => html`<li>${prose(point)}</li>`)}</ul>
 <p class="meta"><span>${base.ref}...${head.ref} at ${head.sha.slice(0, 10)}${head.worktree && " plus uncommitted changes"}</span> <span>${plural(files, "file")}</span> <span>${plural(bundle.hunks.length, "hunk")}</span> <span>${sizeText(sizeOf(bundle.hunks))}</span></p>
+<h1>${headline(story.title)}</h1>
+<ul class="summary">${story.summary.map((point) => html`<li>${prose(point)}</li>`)}</ul>
+${skyline(bundle.hunks)}
 </header>
 ${unassigned.length > 0 && html`<p class="warning"><a href="#unassigned">${plural(unassigned.length, "hunk")} not covered by the story</a></p>`}
 ${excluded.length > 0 && html`<details class="warning"><summary>${plural(excluded.length, "changed file")} excluded from this page</summary><ul>${excluded.map((file) => html`<li><code>${file}</code></li>`)}</ul></details>`}
@@ -229,7 +249,7 @@ ${omitted.length > 0 && html`<details class="warning" open><summary>${plural(omi
 <div><h2>The change</h2>${map}</div>
 ${story.checks.length + dangling.length > 0 && html`<div class="checks"><h2>Check before you approve</h2><ol>${story.checks.map((c) => html`<li>${prose(c.text)}${c.hunk && html` <a href="#${c.hunk}">${c.hunk}</a>`}</li>`)}${dangling.map(({ name, file, references }) => html`<li>Removed from <code>${file}</code> but apparently still used: <code>${name}</code> in ${references.join(", ")}</li>`)}</ol></div>`}
 </div>
-${sections.map((s) => html`<section id="${s.id}" data-key="${sectionKey([...s.ids, ...s.tests])}"><h2>${heading(s)}</h2>${s.body}</section>`)}
+${sections.map((s) => html`<section id="${s.id}" data-key="${sectionKey([...s.ids, ...s.tests])}"><div class="opener"><h2>${heading(s)}</h2><p class="facts">${factsOf(s)}</p>${s.why && html`<p class="why">${s.why}</p>`}</div>${s.body}</section>`)}
 </main>
 <script>${raw(asset("page.js"))}</script>
 </body>

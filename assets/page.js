@@ -251,7 +251,7 @@ async function copyPrompt() {
   const text = prompt();
   try {
     await navigator.clipboard.writeText(text);
-    copy.textContent = "Copied";
+    for (const { firstChild } of copies) firstChild.data = "Copied";
     setTimeout(refresh, 1500);
   } catch {
     // No clipboard access: show the text, ready to be copied by hand.
@@ -272,6 +272,8 @@ async function copyPrompt() {
 
 const view = button("", () => setView(!isSplit()));
 const copy = button("", copyPrompt);
+const copyAtEnd = button("", copyPrompt);
+const copies = [copy, copyAtEnd];
 
 function setView(split) {
   if (split) for (const hunk of hunks.values()) buildSplit(hunk);
@@ -279,6 +281,10 @@ function setView(split) {
   save(VIEW, split);
   refresh();
 }
+
+/** Closes the page with what is left to do. */
+const end = element("footer", { id: "end" });
+document.querySelector("main").append(end);
 
 const progress = element("p", { className: "progress" });
 
@@ -338,8 +344,22 @@ function refresh() {
   progress.textContent = `${count} of ${boxes.length} reviewed`;
   progress.style.setProperty("--done", `${(count / Math.max(1, boxes.length)) * 100}%`);
   view.textContent = isSplit() ? "Unified (s)" : "Side by side (s)";
-  copy.textContent = current.length === 0 ? "Copy as prompt" : `Copy as prompt (${current.length})`;
-  copy.disabled = current.length === 0;
+  for (const node of copies) {
+    node.textContent = current.length === 0 ? "Copy as prompt" : `Copy as prompt (${current.length})`;
+    node.disabled = current.length === 0;
+  }
+  const left = sections.filter((_, i) => !boxes[i].checked);
+  end.replaceChildren(
+    element("h2", { textContent: left.length === 0 ? "The end" : `${left.length} to go` }),
+    ...(left.length === 0
+      ? [element("p", { textContent: "You have reviewed every chapter." })]
+      : left.map(({ id }) => {
+          const link = links.find(({ hash }) => hash === `#${id}`).cloneNode(true);
+          link.removeAttribute("aria-current");
+          return link;
+        })),
+    copyAtEnd,
+  );
 }
 
 // ---- Navigation ----

@@ -1,8 +1,10 @@
 import { JSDOM, VirtualConsole } from "jsdom";
 import { expect, test } from "vitest";
 import { collect } from "../src/collect.js";
+import { alignSteps } from "../src/overview.js";
 import { render } from "../src/render.js";
-import type { Story } from "../src/types.js";
+import { skyline } from "../src/skyline.js";
+import type { Hunk, Story } from "../src/types.js";
 import { Repo, storyFor } from "./repo.js";
 
 /** A branch with an edit, a long new file and a deletion next to an addition. */
@@ -322,6 +324,57 @@ test("draws the steps before and after, and counts what is reviewed", async () =
   expect(page.all(".lane a").map((link) => link.getAttribute("href"))).toEqual(["#H1"]);
   page.all("section input")[0]?.click();
   expect(page.document.querySelector(".progress")?.textContent).toBe("1 of 3 reviewed");
+});
+
+test("equal steps share a column before and after", () => {
+  const steps = (names: string) => [...names].map((text) => ({ text }));
+  const columns = (before: string, after: string) =>
+    alignSteps(steps(before), steps(after)).map((pair) => pair.map((step) => step?.text ?? "-").join(""));
+  expect(columns("abc", "axbc")).toEqual(["aa", "-x", "bb", "cc"]);
+  expect(columns("abd", "acd")).toEqual(["aa", "bc", "dd"]);
+  expect(columns("ab", "")).toEqual(["a-", "b-"]);
+  expect(columns("", "ab")).toEqual(["-a", "-b"]);
+  expect(columns("ab", "ba").join("").replaceAll("-", "")).toHaveLength(4);
+});
+
+test("the cover draws every line of a small diff and thins out a large one", () => {
+  const hunk = (n: number, lines: string[]) => ({ id: `H${n}`, file: `<${n}>.ts`, lines }) as Hunk;
+  const draw = (hunks: Hunk[]) => new JSDOM(skyline(hunks)?.value).window.document;
+  const strokes = (drawing: Document, kind: string) =>
+    [...drawing.querySelectorAll(`.${kind}`)].map((path) => path.getAttribute("d")?.match(/M/g)?.length);
+
+  const small = draw([hunk(1, ["-a", "+b", "+  c", " d", "+", "\\ No newline at end of file"]), hunk(2, [])]);
+  expect([...small.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual(["#H1"]);
+  expect(small.querySelector("title")?.textContent).toBe("<1>.ts");
+  expect(["add", "del", "ctx"].map((kind) => strokes(small, kind))).toEqual([[2], [1], [1]]);
+
+  const many = draw(Array.from({ length: 1500 }, (_, i) => hunk(i + 1, ["+a"])));
+  expect(many.querySelectorAll("a")).toHaveLength(44);
+  const long = draw([hunk(1, new Array(50_000).fill("+a")), hunk(2, ["+a"])]);
+  expect(long.querySelectorAll("a").length).toBeLessThanOrEqual(44);
+  expect(long.querySelector("a[href='#H2']")).not.toBeNull();
+  expect(skyline([hunk(1, [])])).toBeUndefined();
+});
+
+test("the end lists what is left to review and copies the comments", async () => {
+  const page = open(await pageOf(makeRepo()));
+  const end = page.document.querySelector("#end") as HTMLElement;
+  const left = () => [...end.querySelectorAll("a")].map((link) => link.getAttribute("href"));
+  expect(end.querySelector("h2")?.textContent).toBe("3 to go");
+  const [first, ...others] = left();
+  page.all("section input")[0]?.click();
+  expect(left()).toEqual(others);
+  expect(first).toBe(`#${page.all("section")[0]?.id}`);
+  for (const box of page.all("section input").slice(1)) box.click();
+  expect(end.querySelector("h2")?.textContent).toBe("The end");
+
+  page.press("Comment");
+  const area = page.document.querySelector("textarea");
+  if (area) area.value = "why?";
+  page.press("Save");
+  page.press("Copy as prompt (1)", end);
+  await Promise.resolve();
+  expect(page.copied[0]).toContain("why?");
 });
 
 test("shortcuts do nothing while typing", async () => {
