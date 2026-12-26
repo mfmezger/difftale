@@ -3,8 +3,7 @@ import { expect, test } from "vitest";
 import { collect } from "../src/collect.js";
 import { alignSteps } from "../src/overview.js";
 import { render } from "../src/render.js";
-import { skyline } from "../src/skyline.js";
-import type { Hunk, Story } from "../src/types.js";
+import type { Story } from "../src/types.js";
 import { Repo, storyFor } from "./repo.js";
 
 /** A branch with an edit, a long new file and a deletion next to an addition. */
@@ -239,7 +238,7 @@ test("ignores stored data of another shape", async () => {
   const change = (edit: (value: unknown[]) => unknown) =>
     stored.map(([key, value]): [string, string] => [
       key,
-      key === "difftale:view" ? value : JSON.stringify(edit(JSON.parse(value))),
+      ["difftale:view", "difftale:theme"].includes(key) ? value : JSON.stringify(edit(JSON.parse(value))),
     ]);
   for (const wrong of [{}, 5, "x", true]) {
     const page = open(html, { stored: change(() => wrong) });
@@ -337,23 +336,17 @@ test("equal steps share a column before and after", () => {
   expect(columns("ab", "ba").join("").replaceAll("-", "")).toHaveLength(4);
 });
 
-test("the cover draws every line of a small diff and thins out a large one", () => {
-  const hunk = (n: number, lines: string[]) => ({ id: `H${n}`, file: `<${n}>.ts`, lines }) as Hunk;
-  const draw = (hunks: Hunk[]) => new JSDOM(skyline(hunks)?.value).window.document;
-  const strokes = (drawing: Document, kind: string) =>
-    [...drawing.querySelectorAll(`.${kind}`)].map((path) => path.getAttribute("d")?.match(/M/g)?.length);
-
-  const small = draw([hunk(1, ["-a", "+b", "+  c", " d", "+", "\\ No newline at end of file"]), hunk(2, [])]);
-  expect([...small.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual(["#H1"]);
-  expect(small.querySelector("title")?.textContent).toBe("<1>.ts");
-  expect(["add", "del", "ctx"].map((kind) => strokes(small, kind))).toEqual([[2], [1], [1]]);
-
-  const many = draw(Array.from({ length: 1500 }, (_, i) => hunk(i + 1, ["+a"])));
-  expect(many.querySelectorAll("a")).toHaveLength(44);
-  const long = draw([hunk(1, new Array(50_000).fill("+a")), hunk(2, ["+a"])]);
-  expect(long.querySelectorAll("a").length).toBeLessThanOrEqual(44);
-  expect(long.querySelector("a[href='#H2']")).not.toBeNull();
-  expect(skyline([hunk(1, [])])).toBeUndefined();
+test("the page is dark until the reader picks light, and remembers it", async () => {
+  const page = await pageOf(makeRepo());
+  const first = open(page);
+  const isLight = ({ document }: typeof first) => document.documentElement.classList.contains("light");
+  expect(isLight(first)).toBe(false);
+  first.press("Light");
+  expect(isLight(first)).toBe(true);
+  const second = open(page, { stored: first.storage() });
+  expect(isLight(second)).toBe(true);
+  second.key("t");
+  expect(isLight(second)).toBe(false);
 });
 
 test("the end lists what is left to review and copies the comments", async () => {

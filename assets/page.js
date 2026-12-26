@@ -46,6 +46,7 @@ function save(key, value) {
 const COMMENTS = `difftale:comments:${pageKey}`;
 const TICKS = `difftale:ticks:${pageKey}`;
 const VIEW = "difftale:view";
+const THEME = "difftale:theme";
 // Read before every change: another tab may have the same page open.
 // Other pages of the same origin can write here too, so entries of another shape are ignored.
 const entries = (key, isValid) => {
@@ -271,6 +272,7 @@ async function copyPrompt() {
 // ---- Toolbar, ticks and view ----
 
 const view = button("", () => setView(!isSplit()));
+const theme = button("", () => setTheme(!isLight()));
 const copy = button("", copyPrompt);
 const copyAtEnd = button("", copyPrompt);
 const copies = [copy, copyAtEnd];
@@ -280,6 +282,14 @@ function setView(split) {
   document.body.classList.toggle("side-by-side", split);
   save(VIEW, split);
   refresh();
+}
+
+const isLight = () => document.documentElement.classList.contains("light");
+
+function setTheme(light) {
+  document.documentElement.classList.toggle("light", light);
+  theme.textContent = light ? "Dark (t)" : "Light (t)";
+  save(THEME, light ? "light" : "dark");
 }
 
 /** Closes the page with what is left to do. */
@@ -385,6 +395,7 @@ const shortcuts = {
   k: () => sections[currentSection() - 1]?.scrollIntoView(),
   n: () => nextUnreviewed()?.scrollIntoView(),
   s: () => setView(!isSplit()),
+  t: () => setTheme(!isLight()),
 };
 
 /** A link may point into a closed group or a folded hunk. */
@@ -406,6 +417,7 @@ for (const hunk of hunks.values()) {
 document.getElementById("tools").append(
   progress,
   view,
+  theme,
   copy,
   element("p", {
     className: "muted",
@@ -427,6 +439,7 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("scroll", markCurrent, { passive: true });
 window.addEventListener("storage", refresh);
 window.addEventListener("hashchange", revealTarget);
+setTheme(load(THEME, "dark") === "light");
 setView(load(VIEW, false) === true);
 markCurrent();
 revealTarget();

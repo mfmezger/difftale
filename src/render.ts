@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
-import { asset, fontFaces } from "./assets.js";
+import { asset } from "./assets.js";
 import { movedLines } from "./facts.js";
 import { readObjects } from "./git.js";
 import { Highlighter, language, type Token } from "./highlight.js";
 import { type Html, html, prose, raw } from "./html.js";
 import { changedSpans, pairLines, type Spans } from "./intraline.js";
 import { changeMap, flowChart, sizeOf, sizeText } from "./overview.js";
-import { skyline } from "./skyline.js";
 import type { Bundle, Facts, Hunk, HunkRef, Story } from "./types.js";
 
 type Side = "old" | "new";
@@ -228,9 +227,9 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>${story.title}</title>
-<style>${raw(fontFaces())}${raw(asset("page.css"))}${raw(highlighter.css())}</style>
+<style>${raw(asset("page.css"))}${raw(highlighter.css())}</style>
 </head>
 <body data-key="${hash(bundle.repo, base.ref, head.ref)}" data-ref="${head.ref}" data-sha="${head.sha}"${head.worktree && html` data-worktree`}>
 <nav aria-label="Chapters">${sections.map((s) => html`<a href="#${s.id}">${heading(s)}</a>`)}<div id="tools"></div></nav>
@@ -239,7 +238,6 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
 <p class="meta"><span>${base.ref}...${head.ref} at ${head.sha.slice(0, 10)}${head.worktree && " plus uncommitted changes"}</span> <span>${plural(files, "file")}</span> <span>${plural(bundle.hunks.length, "hunk")}</span> <span>${sizeText(sizeOf(bundle.hunks))}</span></p>
 <h1>${headline(story.title)}</h1>
 <ul class="summary">${story.summary.map((point) => html`<li>${prose(point)}</li>`)}</ul>
-${skyline(bundle.hunks)}
 </header>
 ${unassigned.length > 0 && html`<p class="warning"><a href="#unassigned">${plural(unassigned.length, "hunk")} not covered by the story</a></p>`}
 ${excluded.length > 0 && html`<details class="warning"><summary>${plural(excluded.length, "changed file")} excluded from this page</summary><ul>${excluded.map((file) => html`<li><code>${file}</code></li>`)}</ul></details>`}

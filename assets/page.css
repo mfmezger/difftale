@@ -1,11 +1,11 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --bg: light-dark(#fff, #0d1117);
   --fg: light-dark(#1f2328, #e6edf3);
   --muted: light-dark(#59636e, #9198a1);
   --line: light-dark(#d1d9e0, #3d444d);
   --soft: light-dark(#f6f8fa, #151b23);
-  /* Lapis, the blue of initials in old manuscripts. Red and green stay reserved for the diff. */
+  /* Blue is the only accent. Red and green stay reserved for the diff. */
   --ink: light-dark(#2438a8, #9fb0ff);
   --cover: light-dark(#22339c, #1a2566);
   --link: light-dark(#2f49cf, #8fa6ff);
@@ -18,8 +18,17 @@
   --del-strong: light-dark(#ffcecb, #792e2e);
   --warn: light-dark(#9a6700, #d29922);
   --tint: light-dark(#edf0ff, #12183a);
-  --display: "Grenze", Georgia, serif;
+  --display: system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+/* Paper is white, whatever the screen shows. */
+@media print {
+  :root {
+    color-scheme: light;
+  }
+}
+:root.light {
+  color-scheme: light;
 }
 * {
   box-sizing: border-box;
@@ -66,9 +75,7 @@ nav a > :only-child {
 }
 nav a .number {
   color: var(--ink);
-  font:
-    600 22px / 1 "Grenze Gotisch",
-    var(--display);
+  font: 700 16px / 1 var(--display);
 }
 nav a:hover,
 nav a[aria-current] {
@@ -80,7 +87,8 @@ main {
 h1,
 h2 {
   font-family: var(--display);
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.018em;
   text-wrap: balance;
 }
 .together {
@@ -89,9 +97,8 @@ h2 {
 h1 {
   max-width: 19ch;
   margin: 0;
-  font-size: clamp(42px, 6.6vw, 104px);
-  line-height: 0.92;
-  letter-spacing: -0.015em;
+  font-size: clamp(36px, 5.4vw, 84px);
+  line-height: 1;
 }
 .cover {
   margin: 0 -32px 24px;
@@ -99,44 +106,6 @@ h1 {
   overflow: hidden;
   background: var(--cover);
   color: #fff;
-}
-/* The change itself, standing on the lower edge of the cover */
-.skyline {
-  display: block;
-  width: 100%;
-  max-height: 400px;
-}
-.skyline path {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 7;
-}
-.skyline .ctx {
-  stroke-opacity: 0.28;
-}
-.skyline .add {
-  stroke: #8df0a8;
-}
-.skyline .del {
-  stroke: #ff9ca4;
-}
-.skyline a {
-  pointer-events: bounding-box;
-}
-.skyline a:hover path {
-  stroke: #fff;
-  stroke-opacity: 1;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .skyline a {
-    animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    animation-delay: calc(var(--i) * 18ms);
-  }
-  @keyframes rise {
-    from {
-      transform: translateY(100%);
-    }
-  }
 }
 .cover code {
   background: rgb(255 255 255 / 16%);
@@ -227,9 +196,7 @@ h1 {
 }
 .map-title .number {
   color: var(--ink);
-  font:
-    600 22px / 1 "Grenze Gotisch",
-    var(--display);
+  font: 700 16px / 1 var(--display);
 }
 .tiles {
   display: flex;
@@ -332,14 +299,12 @@ section > * {
   grid-template-columns: subgrid;
   align-items: baseline;
   margin: 0 0 12px;
-  font-size: clamp(34px, 4.6vw, 68px);
-  line-height: 0.96;
+  font-size: clamp(28px, 3.4vw, 50px);
+  line-height: 1.06;
 }
 .opener h2 .number {
   color: var(--ink);
-  font:
-    600 clamp(120px, 15vw, 210px) / 0.7 "Grenze Gotisch",
-    var(--display);
+  font: 700 clamp(72px, 9vw, 128px) / 0.8 var(--display);
 }
 .opener h2 > :last-child,
 .opener .why,
@@ -373,7 +338,7 @@ section > .how {
 .lane h3 {
   margin: 0;
   padding-top: 8px;
-  font: 600 24px / 1 var(--display);
+  font: 700 18px / 1.2 var(--display);
 }
 .lane ol {
   position: relative;
@@ -565,7 +530,7 @@ td.mv,
   opacity: 0.6;
 }
 td span {
-  color: var(--shiki-light);
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
 }
 button,
 textarea {
@@ -678,8 +643,8 @@ nav a.done span:last-child::after {
 }
 #end h2 {
   margin: 0 0 20px;
-  font-size: clamp(48px, 9vw, 130px);
-  line-height: 0.95;
+  font-size: clamp(44px, 7vw, 100px);
+  line-height: 1;
 }
 #end a {
   display: flex;
@@ -695,9 +660,7 @@ nav a.done span:last-child::after {
   text-decoration: underline;
 }
 #end a .number {
-  font:
-    600 28px / 1 "Grenze Gotisch",
-    var(--display);
+  font: 700 20px / 1 var(--display);
 }
 #end button {
   margin-top: 28px;
@@ -718,11 +681,6 @@ summary {
   margin-bottom: 8px;
   color: var(--muted);
   cursor: pointer;
-}
-@media (prefers-color-scheme: dark) {
-  td span {
-    color: var(--shiki-dark);
-  }
 }
 @media (max-width: 900px) {
   body,
