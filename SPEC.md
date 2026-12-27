@@ -1,6 +1,6 @@
 # difftale: spec
 
-Status: decided on 2026-12-24. Milestones 1 and 2 are implemented, see [Milestones](#milestones).
+Status: decided on 2026-12-24. All milestones are implemented, see [Milestones](#milestones).
 
 ## Problem
 
@@ -99,7 +99,7 @@ difftale guide                           instructions and JSON schema for the ag
 
 ## Skill
 
-The skill is a folder in this repository, installed with `npx skills add mfmezger/difftale`. It is thin on purpose: it says when to use the tool and points to `difftale guide`. Until the npm release it uses the installed command; `npx` would run whatever someone else publishes under that name. Steps, writing rules and JSON schema come from the CLI, so they always match its version.
+The skill is a folder in this repository, installed with `npx skills add mfmezger/difftale`. It is thin on purpose: it says when to use the tool and points to `difftale guide`. It runs the CLI with `npx`. Steps, writing rules and JSON schema come from the CLI, so they always match its version.
 
 The agent writes the story itself and can look things up in the repository. Where possible a fresh subagent does it: that keeps the diff out of the main context, and the author of the code does not explain their own work.
 
@@ -129,4 +129,4 @@ The agent writes the story itself and can look things up in the repository. Wher
 
 1. **Walking skeleton (done).** `collect`, `guide`, `render` and the skill, tried on a real branch. Unified view, highlighting, checks, unassigned hunks, `j`/`k` navigation.
 2. **Review tool (done).** Comments, "reviewed" ticks, side-by-side view, folding, changed parts within a line, moved code and dangling names as facts.
-3. **Release.** Publish to npm, let the skill use `npx difftale`, close skills PR #10 with a pointer to this repository.
+3. **Release.** Redesigned page, reviewing again, evidence and tests. Publish to npm under the MIT license, let the skill use `npx difftale`, close skills PR #10 with a pointer to this repository.

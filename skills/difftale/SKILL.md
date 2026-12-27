@@ -8,6 +8,4 @@ description: "Explain a git branch, PR or uncommitted changes as an HTML page th
 
 You write the story of a diff, the `difftale` CLI collects the hunks and renders the page. Needs Node 22 or newer.
 
-Run `difftale guide` and follow it. It holds the steps, the writing rules and the JSON schema for the installed version.
-
-If the command is missing, stop and point the user to the installation in https://github.com/mfmezger/difftale. Do not fetch it with npx: the package is not published yet.
+Run `npx -y difftale@latest guide` and follow it. It holds the steps, the writing rules and the JSON schema for that version. Where the guide says `difftale`, run `npx -y difftale@latest`, or the installed command if there is one.

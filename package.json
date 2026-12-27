@@ -1,8 +1,17 @@
 {
   "name": "difftale",
   "version": "0.1.0",
-  "private": true,
   "description": "Turn a git diff into a review page that reads like a story, written by your coding agent.",
+  "keywords": [
+    "git",
+    "diff",
+    "code-review",
+    "pull-request",
+    "cli",
+    "ai-agent"
+  ],
+  "license": "MIT",
+  "author": "Marc Fabian Mezger",
   "type": "module",
   "bin": {
     "difftale": "dist/cli.js"
@@ -19,11 +28,12 @@
     "url": "git+https://github.com/mfmezger/difftale.git"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
     "prepare": "npm run build",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "test": "npm run build && vitest run",
+    "prepublishOnly": "npm run check",
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
