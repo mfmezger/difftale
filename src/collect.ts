@@ -31,6 +31,14 @@ function resolveCommit(ref: string, cwd: string): string {
   throw new CliError(`Unknown commit: ${ref}.${hint}`);
 }
 
+/** Whether this names a branch or tag. Others, such as HEAD~1 or a commit, mean something else later or never move. */
+function isBranchOrTag(name: string, cwd: string): boolean {
+  return ["refs/heads/", "refs/remotes/", "refs/tags/", name.startsWith("refs/") ? "" : undefined].some(
+    (prefix) =>
+      prefix !== undefined && tryGit(["show-ref", "--verify", "--quiet", `${prefix}${name}`], { cwd }) !== undefined,
+  );
+}
+
 /** The version that was reviewed before, BASE..COMMIT or BASE..TREE as `nextCollect` names it, or just a commit. */
 function resolveEarlier(ref: string, baseRef: string, cwd: string) {
   const parse = (name: string) =>
@@ -68,7 +76,9 @@ export function collect(options: CollectOptions): Bundle {
   const baseRef = options.base ?? "origin/HEAD";
   const headSha = resolveCommit(options.head ?? "HEAD", cwd);
   const baseSha = tryGit(["merge-base", resolveCommit(baseRef, cwd), headSha], { cwd })?.trim();
-  const headRef = options.head ?? (git(["branch", "--show-current"], { cwd }).trim() || headSha.slice(0, 10));
+  const checkedOut = () => git(["branch", "--show-current"], { cwd }).trim();
+  const named = options.head === undefined || options.head === "HEAD" ? checkedOut() : options.head;
+  const headRef = named !== "" && isBranchOrTag(named, cwd) ? named : headSha.slice(0, 10);
   if (!baseSha) throw new CliError(`${baseRef} and ${headRef} have no common ancestor.`);
   const exclude = options.exclude ?? [];
   for (const pattern of exclude) {
@@ -148,7 +158,8 @@ export function collect(options: CollectOptions): Bundle {
     version: BUNDLE_VERSION,
     id: hashHunks(hunks),
     repo,
-    base: { ref: baseRef, sha: baseSha },
+    // The page and the next review need a base that stays where it is, or moves only as a branch does.
+    base: { ref: baseRef !== headRef && isBranchOrTag(baseRef, cwd) ? baseRef : baseSha.slice(0, 12), sha: baseSha },
     head: { ref: headRef, sha: headSha, tree, worktree: options.worktree ?? false },
     commits: log
       .split("\0")

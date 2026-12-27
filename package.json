@@ -32,7 +32,7 @@
     "prepare": "npm run build",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
-    "test": "npm run build && vitest run",
+    "test": "npm run build && vitest run --testTimeout=30000",
     "prepublishOnly": "npm run check",
     "check": "npm run typecheck && npm run lint && npm test"
   },

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { collect } from "../src/collect.js";
 import { show } from "../src/show.js";
@@ -45,7 +46,11 @@ test("finds what is new, what is gone and what stayed since a commit", () => {
     hunks: { H2: { fresh: [4], gone: [] }, H3: { fresh: [2], gone: ["+b2"] } },
     dropped: [{ file: "c.txt", lines: ["-c", "+c1"] }],
   });
-  expect(collect({ cwd: repo.dir, base: "main", since: "HEAD" }).since).toMatchObject({ hunks: {}, dropped: [] });
+  expect(collect({ cwd: repo.dir, base: "main", since: "HEAD" }).since).toEqual({
+    sha: head(repo),
+    hunks: {},
+    dropped: [],
+  });
   expect(collect({ cwd: repo.dir, base: "main" })).not.toHaveProperty("since");
   expect(() => collect({ cwd: repo.dir, base: "main", since: "nope" })).toThrow("Unknown commit: nope");
 });
@@ -153,13 +158,54 @@ test("names the whole command for the next review", () => {
     `difftale collect main --head feature --exclude 'sub/*.lock' --exclude 'sub/it'\\''s.txt' --since ${base}..${now}`,
   );
   const again = collect({ cwd: repo.dir, base: "main", head: "feature", exclude: bundle.exclude, since: ref(bundle) });
-  expect(again).toMatchObject({ excluded: bundle.excluded, since: { sha: head(repo), hunks: {}, dropped: [] } });
+  expect(again.excluded).toEqual(bundle.excluded);
+  expect(again.since).toEqual({ sha: head(repo), hunks: {}, dropped: [] });
 
   repo.git("switch", "-q", "--detach");
   expect(nextCollect(collect({ cwd: repo.dir, base: "main" }))).toBe(`difftale collect main --since ${base}..${now}`);
   expect(nextCollect(collect({ cwd: repo.dir, base: "main", worktree: true }))).toContain(
     "collect main --worktree --since",
   );
+});
+
+test("the next review keeps its base when the first one was relative to HEAD", () => {
+  const next = (repo: Repo, ...args: string[]) => {
+    const path = repo.cli("collect", ...args).stdout.trim();
+    const command = nextCollect(JSON.parse(readFileSync(path, "utf8")));
+    return () => {
+      const result = repo.cli(...command.split(" ").slice(1));
+      expect(result.status).toBe(0);
+      const bundle: Bundle = JSON.parse(readFileSync(result.stdout.trim(), "utf8"));
+      return [
+        bundle.base.ref,
+        bundle.head.ref,
+        bundle.hunks.map(({ file }) => file),
+        Object.keys(bundle.since?.hunks ?? {}),
+      ];
+    };
+  };
+  const repo = new Repo({ "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n" });
+  const base = repo.git("rev-parse", "main").slice(0, 12);
+  repo.write({ "a.txt": "a1\n" });
+  repo.commit("one");
+  const relative = ["HEAD~1", "@~1", repo.git("rev-parse", "main").trim()].map((ref) => next(repo, ref));
+  const sha = next(repo, "main", "--head", head(repo));
+  const uncommitted = next(repo, "main", "--worktree");
+  repo.write({ "b.txt": "b1\n" });
+  repo.commit("two");
+  repo.write({ "c.txt": "c1\n" });
+  repo.commit("three");
+  const all = ["a.txt", "b.txt", "c.txt"];
+  for (const run of relative) expect(run()).toEqual([base, "feature", all, ["H2", "H3"]]);
+  expect(sha()).toEqual(["main", "feature", all, ["H2", "H3"]]);
+  expect(uncommitted()).toEqual(["main", "feature", all, ["H2", "H3"]]);
+
+  const [start] = [repo.git("rev-parse", "HEAD").slice(0, 12)];
+  repo.write({ "a.txt": "a2\n" });
+  const own = [next(repo, "HEAD", "--worktree"), next(repo, "feature", "--worktree")];
+  repo.write({ "b.txt": "b2\n" });
+  repo.commit("four");
+  for (const run of own) expect(run()).toEqual([start, "feature", ["a.txt", "b.txt"], ["H2"]]);
 });
 
 test("translates places for more files than fit on a command line", () => {
@@ -173,7 +219,11 @@ test("translates places for more files than fit on a command line", () => {
   repo.commit("elsewhere");
   repo.git("switch", "-q", "feature");
   repo.git("rebase", "-q", "main");
-  expect(collect({ cwd: repo.dir, base: "main", since: reviewed }).since).toMatchObject({ hunks: {}, dropped: [] });
+  expect(collect({ cwd: repo.dir, base: "main", since: reviewed }).since).toEqual({
+    sha: reviewed,
+    hunks: {},
+    dropped: [],
+  });
 });
 
 test("another similarity of a renamed file is not a change", () => {

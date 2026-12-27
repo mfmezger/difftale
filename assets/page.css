@@ -26,6 +26,11 @@
   button {
     display: none;
   }
+  details::details-content {
+    block-size: auto;
+    content-visibility: visible;
+  }
+
   :root {
     color-scheme: light;
   }
@@ -653,9 +658,14 @@ details.gone {
 .gone pre,
 .evidence pre {
   overflow: auto;
-  max-height: 320px;
   margin: 8px 0;
   font: 12px / 1.5 var(--mono);
+}
+@media screen {
+  .gone pre,
+  .evidence pre {
+    max-height: 320px;
+  }
 }
 .gone pre span {
   display: block;

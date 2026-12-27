@@ -100,7 +100,7 @@ test("comments on lines and hunks are copied as a prompt with file, line, code a
       "## a.ts:1 (removed line)\n\n    -const a = 1;\n    +const a = 2;\n\nWhole hunk",
       "## a.ts:1\n\n    +const a = 2;\n\nWhy 2?",
       "## b.txt:2 (removed line)\n\n    -two\n\nWhy is <b>two</b> gone?",
-      "Afterwards, make a new difftale page that shows what changed. Collect at the root of the repository with:",
+      "Afterwards, make a new difftale page that shows what changed. Collect at the root of the repository with this command (if difftale is not installed, replace it with npx -y difftale@latest):",
       `\`\`\`sh\n${nextCollect(collect({ cwd: repo.dir, base: "main" }))}\n\`\`\`\n`,
     ].join("\n\n"),
   );

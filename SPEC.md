@@ -86,6 +86,7 @@ difftale guide                           instructions and JSON schema for the ag
 - `collect --since REF` compares the diff with the one at REF, an earlier commit of the branch. It is written as `BASE..COMMIT`, or `BASE..TREE` for uncommitted changes, so that the base of that review is known; a commit alone works too. The earlier diff has its own merge base, so changes that came in from the base do not count.
 - A line counts as reviewed only if the same text was added or removed at the same place of the base. If the base itself changed, places are translated; in doubt a line counts as new. New lines are marked, and earlier changes that are gone are listed at their hunk, or at the top if the whole file is gone.
 - The page then opens with only the hunks that changed, and those with a comment whose code did not change. It says how many are hidden in each chapter, and `u` shows everything.
+- A BASE such as `HEAD~1` is replaced by its commit, because it means another one after the next commit.
 - "Copy as prompt" and `show` contain the whole command for the next review, with its base, head and `--exclude` patterns. Without the patterns, a file that the earlier page left out would count as reviewed.
 - Paper shows everything, also what is folded or unchanged on the screen.
 
