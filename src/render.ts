@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { asset } from "./assets.js";
+import { asset, fontFace } from "./assets.js";
 import { movedLines } from "./facts.js";
 import { readObjects } from "./git.js";
 import { Highlighter, language, type Token } from "./highlight.js";
@@ -227,9 +227,9 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:">
 <title>${story.title}</title>
-<style>${raw(asset("page.css"))}${raw(highlighter.css())}</style>
+<style>${raw(fontFace())}${raw(asset("page.css"))}${raw(highlighter.css())}</style>
 </head>
 <body data-key="${hash(bundle.repo, base.ref, head.ref)}" data-ref="${head.ref}" data-sha="${head.sha}"${head.worktree && html` data-worktree`}>
 <nav aria-label="Chapters">${sections.map((s) => html`<a href="#${s.id}">${heading(s)}</a>`)}<div id="tools"></div></nav>

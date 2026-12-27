@@ -18,8 +18,8 @@
   --del-strong: light-dark(#ffcecb, #792e2e);
   --warn: light-dark(#9a6700, #d29922);
   --tint: light-dark(#edf0ff, #12183a);
-  --display: system-ui, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --display: var(--mono);
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 /* Paper is white, whatever the screen shows. */
 @media print {
@@ -32,6 +32,11 @@
 }
 * {
   box-sizing: border-box;
+}
+/* A diff must show the characters that are in the file, not => as an arrow.
+   The :not() outranks every `font` shorthand, which would switch ligatures on again. */
+*:not(#_) {
+  font-variant-ligatures: no-contextual;
 }
 body {
   display: grid;
@@ -88,7 +93,7 @@ h1,
 h2 {
   font-family: var(--display);
   font-weight: 700;
-  letter-spacing: -0.018em;
+  letter-spacing: -0.045em;
   text-wrap: balance;
 }
 .together {
@@ -97,8 +102,8 @@ h2 {
 h1 {
   max-width: 19ch;
   margin: 0;
-  font-size: clamp(36px, 5.4vw, 84px);
-  line-height: 1;
+  font-size: clamp(30px, 4.6vw, 72px);
+  line-height: 1.08;
 }
 .cover {
   margin: 0 -32px 24px;
@@ -299,7 +304,7 @@ section > * {
   grid-template-columns: subgrid;
   align-items: baseline;
   margin: 0 0 12px;
-  font-size: clamp(28px, 3.4vw, 50px);
+  font-size: clamp(24px, 2.8vw, 42px);
   line-height: 1.06;
 }
 .opener h2 .number {

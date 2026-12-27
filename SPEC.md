@@ -72,7 +72,7 @@ difftale guide                           instructions and JSON schema for the ag
 - The page opens with the title, the summary and a map of the change: one row per chapter, one tile per hunk, as wide as the hunk is long. It shows what was added and removed, which hunks are tests and which ones a check is about. The map is computed.
 - A chapter can have a `flow`: the steps before and after the change. The agent names the steps, `render` draws them and puts equal steps below each other.
 - A check is also shown next to the hunk it is about.
-- Dark is the default; `t` switches to light and the browser remembers it. The page uses the system font. Blue is the only accent; red and green are reserved for the diff.
+- Dark is the default; `t` switches to light and the browser remembers it. Headings and code use JetBrains Mono (SIL Open Font License), embedded in the page and without ligatures; running text uses the system font. Blue is the only accent; red and green are reserved for the diff.
 - Unified or side-by-side view (`s`). The words that changed within a line are marked.
 - Long hunks are folded behind a button that says how many lines it hides.
 - Every chapter has a "Reviewed" tick. `j`/`k` move between chapters, `n` to the next one without a tick. The page ends with the chapters still to review.
