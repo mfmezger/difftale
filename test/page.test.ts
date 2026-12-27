@@ -421,6 +421,9 @@ test("a second review shows only what is new and hunks with open comments", asyn
   page.window.location.hash = "#H4";
   await new Promise((resolve) => page.window.addEventListener("hashchange", resolve));
   expect(news()).toBe(false);
+  page.key("u");
+  page.all('a.tile[href="#H4"]')[0]?.click();
+  expect(news()).toBe(false);
 });
 
 test("shows evidence of checks and the tests of a hunk", async () => {

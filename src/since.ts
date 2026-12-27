@@ -1,7 +1,11 @@
-import type { Hunk, Since } from "./types.js";
+import type { Bundle, Hunk, Since } from "./types.js";
 
 /** Above this many comparisons lines are matched greedily. That finds fewer pairs, so more lines count as new. */
 const MAX_CELLS = 25_000_000;
+
+/** What to pass as `--since` in the next review. Uncommitted changes have no commit that would lead to their base. */
+export const reviewRef = ({ base, head }: Bundle): string =>
+  head.worktree ? `${base.sha.slice(0, 12)}..${head.tree.slice(0, 12)}` : head.sha.slice(0, 12);
 
 /** An added or removed line with its place in the base version. */
 interface Change {
@@ -179,7 +183,8 @@ export function compareDiffs(before: Hunk[], after: Hunk[], base: Hunk[]): Pick<
       if (target) entry(target).gone.push(change.line);
     }
     // A new mode, name or binary content has no lines.
-    const details = (list: Hunk[]) => JSON.stringify([list[0]?.file, list[0]?.info]);
+    const details = (list: Hunk[]) =>
+      JSON.stringify([list[0]?.file, list[0]?.info?.filter((line) => !line.startsWith("similarity index "))]);
     if (now[0] && details(then) !== details(now)) entry(now[0]);
   }
   for (const [name, then] of earlier) {

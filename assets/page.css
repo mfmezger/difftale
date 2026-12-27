@@ -635,7 +635,7 @@ th.fresh {
   width: 4px;
   background: none;
 }
-.gone {
+details.gone {
   padding: 4px 10px;
   border-top: 1px solid var(--line);
 }

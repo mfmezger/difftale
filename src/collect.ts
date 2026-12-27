@@ -14,7 +14,7 @@ export interface CollectOptions {
   worktree?: boolean;
   /** Git pathspecs without magic, relative to `cwd`. */
   exclude?: string[];
-  /** An earlier commit of the branch, or the tree of an earlier `--worktree` run, to compare the diff with. */
+  /** What was reviewed before, see `reviewRef`, to compare the diff with. */
   since?: string;
   /** Receives problems that do not stop the collection. */
   warn?: (message: string) => void;
@@ -27,15 +27,28 @@ function resolveCommit(ref: string, cwd: string): string {
   throw new CliError(`Unknown commit: ${ref}.${hint}`);
 }
 
-/** What was reviewed before: a commit, compared with its own merge base, or a bare tree. */
-function resolveEarlier(ref: string, baseRef: string, baseSha: string, cwd: string) {
-  const tree = tryGit(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{tree}`], { cwd })?.trim();
-  if (!tree) throw new CliError(`Unknown commit: ${ref}. After a force push it may only exist where it was reviewed.`);
-  const sha = tryGit(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], { cwd })?.trim();
-  if (!sha) return { sha: tree, base: baseSha, tree };
+/** The version that was reviewed before, named as `reviewRef` does: a commit, or BASE..TREE for uncommitted changes. */
+function resolveEarlier(ref: string, baseRef: string, cwd: string) {
+  const parse = (name: string) =>
+    tryGit(["rev-parse", "--verify", "--quiet", "--end-of-options", name], { cwd })?.trim();
+  const unknown = (name: string) =>
+    new CliError(`Unknown commit: ${name}. It may exist only in the clone where it was reviewed.`);
+  const range = /^([0-9a-f]+)\.\.([0-9a-f]+)$/.exec(ref);
+  if (range) {
+    const [base, tree] = [parse(`${range[1]}^{commit}`), parse(`${range[2]}^{tree}`)];
+    if (!base || !tree) throw unknown(ref);
+    return { sha: tree, base, tree };
+  }
+  const sha = parse(`${ref}^{commit}`);
+  if (!sha) {
+    // Without its base, a tree does not tell what was reviewed, and changes could be hidden as already seen.
+    if (parse(`${ref}^{tree}`))
+      throw new CliError(`${ref} is a tree. Pass BASE..TREE, as the page of that review names it.`);
+    throw unknown(ref);
+  }
   const base = tryGit(["merge-base", resolveCommit(baseRef, cwd), sha], { cwd })?.trim();
   if (!base) throw new CliError(`${baseRef} and ${ref} have no common ancestor.`);
-  return { sha, base, tree };
+  return { sha, base, tree: `${sha}^{tree}` };
 }
 
 /** The bundle's id: a hash of its hunks. */
@@ -115,7 +128,7 @@ export function collect(options: CollectOptions): Bundle {
 
   let since: Since | undefined;
   if (options.since !== undefined) {
-    const earlier = resolveEarlier(options.since, baseRef, baseSha, cwd);
+    const earlier = resolveEarlier(options.since, baseRef, cwd);
     const before = parseDiff(diffTree(patch, pathspecs, [earlier.base, earlier.tree]));
     // How the base itself moved on, only for the files in question.
     const files = new Set([...before, ...hunks].map(({ file, oldFile }) => `:(top,literal)${oldFile ?? file}`));

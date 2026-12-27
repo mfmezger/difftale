@@ -23,7 +23,7 @@ Options for collect (BASE defaults to origin/HEAD):
   --head REF           explain REF instead of the checked-out commit
   --worktree           include uncommitted and untracked files
   --exclude PATTERN    leave files out, relative to the current directory; repeatable
-  --since REF          mark what changed since REF, the commit of the last review
+  --since REF          mark what changed since the last review; its page names REF
   -o, --output FILE    default: bundle.json in a new temporary directory
 
 Options for render:
@@ -172,6 +172,11 @@ async function main([command, ...args]: string[]): Promise<void> {
     throw new CliError(`${command ? `Unknown command: ${command}` : "Missing command."}\n\n${USAGE}`, 2);
   }
 }
+
+// Whoever reads the output may stop early, as `head` does.
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") throw error;
+});
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   log(error instanceof CliError ? error.message : String((error as Error)?.stack ?? error));

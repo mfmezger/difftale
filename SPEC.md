@@ -83,8 +83,8 @@ difftale guide                           instructions and JSON schema for the ag
 
 ## Reviewing again
 
-- `collect --since REF` compares the diff with the one at REF, an earlier commit of the branch. REF can also be the tree of an earlier `--worktree` run. The earlier diff has its own merge base, so changes that came in from the base do not count.
-- A line counts as reviewed only if the same text was added or removed at the same place of the base. If the base itself changed, places are translated; in doubt a line counts as new. After a rebase this does not work for a tree, because its base is unknown. New lines are marked, and earlier changes that are gone are listed at their hunk, or at the top if the whole file is gone.
+- `collect --since REF` compares the diff with the one at REF, an earlier commit of the branch. For uncommitted changes REF is `BASE..TREE`, because their base cannot be found otherwise. The page and `show` name the REF for the next review. The earlier diff has its own merge base, so changes that came in from the base do not count.
+- A line counts as reviewed only if the same text was added or removed at the same place of the base. If the base itself changed, places are translated; in doubt a line counts as new. New lines are marked, and earlier changes that are gone are listed at their hunk, or at the top if the whole file is gone.
 - The page then opens with only the hunks that changed, and those with a comment whose code did not change. It says how many are hidden in each chapter, and `u` shows everything.
 - "Copy as prompt" names the REF, so the agent can make the next page when it has fixed the comments.
 
