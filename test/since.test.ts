@@ -155,11 +155,14 @@ test("names the whole command for the next review", () => {
   const [base, now] = [repo.git("rev-parse", "main").slice(0, 12), head(repo).slice(0, 12)];
   const bundle = collect({ cwd: `${repo.dir}/sub`, base: "main", exclude: ["*.lock", "it's.txt"] });
   expect(nextCollect(bundle)).toBe(
-    `difftale collect main --head feature --exclude 'sub/*.lock' --exclude 'sub/it'\\''s.txt' --since ${base}..${now}`,
+    `difftale collect main --head feature '--exclude=sub/*.lock' '--exclude=sub/it'\\''s.txt' --since ${base}..${now}`,
   );
   const again = collect({ cwd: repo.dir, base: "main", head: "feature", exclude: bundle.exclude, since: ref(bundle) });
   expect(again.excluded).toEqual(bundle.excluded);
   expect(again.since).toEqual({ sha: head(repo), hunks: {}, dropped: [] });
+
+  const absolute = collect({ cwd: `${repo.dir}/sub`, base: "main", exclude: [`${repo.dir}/sub/b.lock`] });
+  expect(absolute.exclude).toEqual([`${repo.dir}/sub/b.lock`]);
 
   repo.git("switch", "-q", "--detach");
   expect(nextCollect(collect({ cwd: repo.dir, base: "main" }))).toBe(`difftale collect main --since ${base}..${now}`);

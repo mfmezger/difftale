@@ -14,7 +14,7 @@ export function nextCollect({ base, head, exclude }: Bundle): string {
   return [
     ...["difftale", "collect", base.ref],
     ...(head.worktree ? ["--worktree"] : isBranch ? ["--head", head.ref] : []),
-    ...exclude.flatMap((pattern) => ["--exclude", pattern]),
+    ...exclude.map((pattern) => `--exclude=${pattern}`),
     ...["--since", `${base.sha.slice(0, 12)}..${(head.worktree ? head.tree : head.sha).slice(0, 12)}`],
   ]
     .map(quote)

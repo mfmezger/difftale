@@ -165,7 +165,7 @@ export function collect(options: CollectOptions): Bundle {
       .split("\0")
       .filter(Boolean)
       .map((entry) => ({ sha: entry.slice(0, entry.indexOf("\n")), message: entry.slice(entry.indexOf("\n")).trim() })),
-    exclude: exclude.map((pattern) => posix.join(prefix, pattern)),
+    exclude: exclude.map((pattern) => (posix.isAbsolute(pattern) ? pattern : posix.join(prefix, pattern))),
     excluded,
     omitted,
     facts: { moved: findMoves(hunks), dangling: findDangling(hunks, tree, repo) },
