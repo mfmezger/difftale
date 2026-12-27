@@ -65,6 +65,8 @@ export function parseDiff(patch: string): Hunk[] {
       info.push(line);
     } else if (line.startsWith("index ")) {
       blobs = line.replace(/([0-9a-f]{12})[0-9a-f]+/g, "$1");
+    } else if (line.startsWith("similarity index ")) {
+      // It changes with every edit of the file, and would make its first hunk look different.
     } else if (line !== "" && !/^(--- |\+\+\+ )/.test(line)) {
       info.push(line);
       // Without lines, only the blobs tell one version of the file from the next.

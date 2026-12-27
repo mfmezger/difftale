@@ -1,4 +1,4 @@
-export const BUNDLE_VERSION = 3;
+export const BUNDLE_VERSION = 4;
 
 /** One reviewable unit: a hunk, or a file change that has no hunks (binary, pure rename, mode change). */
 export interface Hunk {
@@ -22,6 +22,16 @@ export interface Facts {
   dangling: { name: string; file: string; references: string[] }[];
 }
 
+/** How the diff differs from the one at an earlier commit. */
+export interface Since {
+  /** The commit, or the tree of an earlier `--worktree` run. */
+  sha: string;
+  /** Only hunks that changed: indexes of the lines that are new, and lines that are no longer there. */
+  hunks: Record<string, { fresh: number[]; gone: string[] }>;
+  /** Files that were part of the diff and no longer are. */
+  dropped: { file: string; lines: string[] }[];
+}
+
 export interface Bundle {
   version: number;
   /** Hash of the hunks. The story repeats it, so a story cannot be rendered against a different diff. */
@@ -32,22 +42,49 @@ export interface Bundle {
   /** `tree` is what was diffed; with `worktree` it is a snapshot that includes uncommitted changes. */
   head: { ref: string; sha: string; tree: string; worktree: boolean };
   commits: { sha: string; message: string }[];
+  /** The `--exclude` patterns, relative to the root of the repository. */
+  exclude: string[];
+  /** The files they left out. */
   excluded: string[];
   /** Uncommitted changes that `--worktree` could not include, as phrases for the reader. */
   omitted: string[];
   facts: Facts;
+  /** With `--since` only. */
+  since?: Since;
   hunks: Hunk[];
 }
 
 export interface HunkRef {
   id: string;
   note?: string;
+  /** Existing tests that would fail without this hunk. Empty: there is none. Missing: the agent says nothing. */
+  coveredBy?: { file: string; test: string }[];
+}
+
+export interface Check {
+  text: string;
+  hunk?: string;
+  /** What the agent ran to answer the question, as it reports it. */
+  evidence?: { command: string; output: string; result: "ok" | "problem" | "unclear" };
+}
+
+/** One step of a process the change affects. */
+export interface Step {
+  text: string;
+  kind?: "new" | "gone" | "problem";
+  hunk?: string;
+}
+
+export interface Flow {
+  before?: Step[];
+  after: Step[];
 }
 
 export interface Chapter {
   title: string;
   why: string;
   how?: string[];
+  flow?: Flow;
   hunks: HunkRef[];
   tests?: HunkRef[];
 }
@@ -58,7 +95,7 @@ export interface Story {
   summary: string[];
   chapters: Chapter[];
   mechanical: string[];
-  checks: { text: string; hunk?: string }[];
+  checks: Check[];
 }
 
 /** An expected failure: printed without a stack trace, with its exit code. */

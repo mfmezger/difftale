@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
@@ -182,4 +182,16 @@ test("guide contains the schema", () => {
   const { stdout } = changedRepo().cli("guide");
   expect(stdout).toContain('"mechanical"');
   expect(stdout).not.toContain("{{schema}}");
+});
+
+test("show stops quietly when its reader does", () => {
+  const repo = new Repo({ "a.txt": "a\n" });
+  repo.write({ "a.txt": "long line\n".repeat(100_000) });
+  repo.commit("x");
+  const path = repo.cli("collect", "main").stdout.trim();
+  const command = `"${process.execPath}" "${join(import.meta.dirname, "../dist/cli.js")}" show "${path}" H1 | head -1`;
+  expect(spawnSync("sh", ["-c", command], { encoding: "utf8" })).toMatchObject({
+    stdout: "=== H1 a.txt +100000 -1\n",
+    stderr: "",
+  });
 });

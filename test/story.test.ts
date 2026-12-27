@@ -5,12 +5,13 @@ import { storyFor } from "./repo.js";
 
 const hunk = (id: string) => ({ id, file: "a", oldStart: 1, newStart: 1, lines: ["+a"] });
 const bundle: Bundle = {
-  version: 3,
+  version: 4,
   id: "abc",
   repo: "/nowhere",
   base: { ref: "main", sha: "0" },
   head: { ref: "x", sha: "1", tree: "2", worktree: false },
   commits: [],
+  exclude: [],
   excluded: [],
   omitted: [],
   facts: { moved: [], dangling: [] },
@@ -38,6 +39,16 @@ test.each([
   ],
   ["a wrong type", { summary: "text" }, "story.summary: expected array, got string"],
   ["an empty text", { title: " " }, "story.title: must not be empty"],
+  [
+    "an unknown kind of step",
+    { chapters: [{ title: "t", why: "w", hunks: [{ id: "H1" }], flow: { after: [{ text: "s", kind: "x" }] } }] },
+    "story.chapters[0].flow.after[0].kind: must be one of new, gone, problem",
+  ],
+  [
+    "an unknown hunk in a step",
+    { chapters: [{ title: "t", why: "w", hunks: [{ id: "H1" }], flow: { after: [{ text: "s", hunk: "H9" }] } }] },
+    "story.chapters[0].flow.after[0].hunk: unknown hunk H9",
+  ],
   ["an empty chapter", { chapters: [{ title: "t", why: "w", hunks: [] }] }, "story.chapters[0]: has no hunks"],
 ])("rejects %s", (_, change, message) => {
   expect(() => checkStory({ ...storyFor(bundle), ...change }, bundle)).toThrow(message);

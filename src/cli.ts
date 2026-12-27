@@ -7,6 +7,7 @@ import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 import { asset } from "./assets.js";
 import { collect, hashHunks } from "./collect.js";
 import { render } from "./render.js";
+import { show } from "./show.js";
 import { checkStory, invalid } from "./story.js";
 import { BUNDLE_VERSION, type Bundle, CliError } from "./types.js";
 
@@ -15,12 +16,14 @@ const USAGE = `Turn a git diff into a review page that reads like a story, writt
 Usage:
   difftale guide                                 instructions and JSON schema for the agent
   difftale collect [BASE] [options]              write the diff as bundle.json, print its path
+  difftale show BUNDLE [ID | FILE]...            print an overview of the bundle, or some of its hunks
   difftale render BUNDLE STORY [options]         check the story, write the page, print its path
 
 Options for collect (BASE defaults to origin/HEAD):
   --head REF           explain REF instead of the checked-out commit
   --worktree           include uncommitted and untracked files
   --exclude PATTERN    leave files out, relative to the current directory; repeatable
+  --since REF          mark what changed since the last review; its page names REF
   -o, --output FILE    default: bundle.json in a new temporary directory
 
 Options for render:
@@ -93,6 +96,7 @@ function runCollect(args: string[]): void {
     head: { type: "string" },
     worktree: { type: "boolean" },
     exclude: { type: "string", multiple: true },
+    since: { type: "string" },
     output: { type: "string", short: "o" },
   });
   if (positionals.length > 1) throw new CliError("collect takes at most one BASE.", 2);
@@ -114,8 +118,20 @@ function runCollect(args: string[]): void {
     const size = sizes[i] ?? 0;
     if (size > LARGE_HUNK_CHARS) log(`Large hunk: ${id} ${file} (${size} characters)`);
   }
+  if (bundle.since) {
+    const changed = Object.keys(bundle.since.hunks).length;
+    log(
+      `${changed} hunks changed since ${bundle.since.sha.slice(0, 10)}, ${bundle.since.dropped.length} files dropped`,
+    );
+  }
   const path = output ? resolve(output) : join(mkdtempSync(join(tmpdir(), "difftale-")), "bundle.json");
   write(path, `${JSON.stringify(bundle, null, 1)}\n`);
+}
+
+function runShow(args: string[]): void {
+  const [path, ...wanted] = parse(args, {}).positionals;
+  if (!path) throw new CliError("show needs BUNDLE.", 2);
+  process.stdout.write(show(readBundle(path), wanted));
 }
 
 async function runRender(args: string[]): Promise<void> {
@@ -144,6 +160,7 @@ async function runRender(args: string[]): Promise<void> {
 
 async function main([command, ...args]: string[]): Promise<void> {
   if (command === "collect") return runCollect(args);
+  if (command === "show") return runShow(args);
   if (command === "render") return runRender(args);
   if (command === "guide") {
     process.stdout.write(asset("guide.md").replace("{{schema}}", () => asset("story.schema.json").trim()));
@@ -155,6 +172,11 @@ async function main([command, ...args]: string[]): Promise<void> {
     throw new CliError(`${command ? `Unknown command: ${command}` : "Missing command."}\n\n${USAGE}`, 2);
   }
 }
+
+// Whoever reads the output may stop early, as `head` does.
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") throw error;
+});
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   log(error instanceof CliError ? error.message : String((error as Error)?.stack ?? error));
