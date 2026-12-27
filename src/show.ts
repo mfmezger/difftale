@@ -8,15 +8,16 @@ const size = (hunks: Hunk[]) => {
 const name = ({ id, file, oldFile }: Hunk) => `${id} ${oldFile ? `${oldFile} -> ` : ""}${file}`;
 
 /** What the bundle holds, without the code. */
-function overview({ base, head, commits, excluded, omitted, facts, since, hunks }: Bundle): string {
+function overview({ id, base, head, commits, excluded, omitted, facts, since, hunks }: Bundle): string {
   const list = (title: string, lines: string[]) =>
     lines.length > 0 ? [`\n${title}`, ...lines.map((l) => `  ${l}`)] : [];
   const mark = (id: string) => (since?.hunks[id] ? `  changed since ${since.sha.slice(0, 10)}` : "");
   return [
+    `Bundle ${id}`,
     `${base.ref}...${head.ref} at ${head.sha}${head.worktree ? ` plus uncommitted changes (tree ${head.tree})` : ""}`,
     ...list(
       "Commits",
-      commits.map(({ sha, message }) => `${sha.slice(0, 10)} ${message.split("\n")[0]}`),
+      commits.map(({ sha, message }) => `${sha.slice(0, 10)} ${message.replace(/\n(?=.)/g, "\n    ")}`),
     ),
     ...list("Excluded files", excluded),
     ...list("Uncommitted changes not included", omitted),

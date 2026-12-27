@@ -292,7 +292,11 @@ const isNews = () => document.body.classList.contains("news");
 /** Show only what changed since the last review, and hunks with a comment that is still open. */
 function setNews(only) {
   document.body.classList.toggle("news", only);
-  if (only) for (const hunk of document.querySelectorAll(".hunk.changed")) openGroup(hunk);
+  if (only) {
+    for (const hunk of hunks.values()) {
+      if (hunk.classList.contains("changed") || hunk.querySelector(".text, .form")) openGroup(hunk);
+    }
+  }
   news.textContent = only ? "Show everything (u)" : "Only what is new (u)";
   markCurrent();
 }

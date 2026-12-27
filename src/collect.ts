@@ -117,7 +117,11 @@ export function collect(options: CollectOptions): Bundle {
   if (options.since !== undefined) {
     const earlier = resolveEarlier(options.since, baseRef, baseSha, cwd);
     const before = parseDiff(diffTree(patch, pathspecs, [earlier.base, earlier.tree]));
-    since = { sha: earlier.sha, ...compareDiffs(before, hunks) };
+    // How the base itself moved on, only for the files in question.
+    const files = new Set([...before, ...hunks].map(({ file, oldFile }) => `:(top,literal)${oldFile ?? file}`));
+    const moved =
+      earlier.base === baseSha ? "" : diffTree(["-p", "-U0", "--no-renames"], [...files], [earlier.base, baseSha]);
+    since = { sha: earlier.sha, ...compareDiffs(before, hunks, parseDiff(moved)) };
   }
 
   const log = git(["log", "--no-show-signature", "-z", "--format=%H%n%B", `${baseSha}..${headSha}`], { cwd });

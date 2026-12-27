@@ -1,16 +1,67 @@
 import type { Hunk, Since } from "./types.js";
 
-/** Above this many comparisons lines are matched without regard to their order. */
-const MAX_CELLS = 4_000_000;
+/** Above this many comparisons lines are matched greedily. That finds fewer pairs, so more lines count as new. */
+const MAX_CELLS = 25_000_000;
 
-const isChange = (line: string) => line[0] === "+" || line[0] === "-";
+/** An added or removed line with its place in the base version. */
+interface Change {
+  hunk: Hunk;
+  /** Index in the hunk. */
+  index: number;
+  line: string;
+  /** Like `line`, but different if the newline at the end of the file is missing. */
+  key: string;
+  /** Number of a removed line; for an added one, the number of the line it comes after. */
+  position: number;
+}
+
+/** Where a line of the earlier base is in the current one, if it still exists. */
+type LineMap = (line: number) => number | undefined;
+
 /** The path on the old side: it stays the same when a later commit renames the file. */
 const origin = ({ file, oldFile }: Hunk) => oldFile ?? file;
 
 function byOrigin(hunks: Hunk[]): Map<string, Hunk[]> {
   const files = new Map<string, Hunk[]>();
-  for (const hunk of hunks) files.set(origin(hunk), [...(files.get(origin(hunk)) ?? []), hunk]);
+  for (const hunk of hunks) {
+    const list = files.get(origin(hunk));
+    if (list) list.push(hunk);
+    else files.set(origin(hunk), [hunk]);
+  }
   return files;
+}
+
+function changesOf(hunks: Hunk[]): Change[] {
+  return hunks.flatMap((hunk) => {
+    const changes: Change[] = [];
+    let next = Math.max(1, hunk.oldStart);
+    for (const [index, line] of hunk.lines.entries()) {
+      const key = hunk.lines[index + 1]?.startsWith("\\") ? `${line}\n` : line;
+      if (line[0] === "+") changes.push({ hunk, index, line, key, position: next - 1 });
+      if (line[0] === "-") changes.push({ hunk, index, line, key, position: next });
+      if (line[0] === "-" || line[0] === " ") next++;
+    }
+    return changes;
+  });
+}
+
+/** Translate line numbers with the hunks between two versions of a file, which must have no context. */
+function lineMap(hunks: Hunk[]): LineMap {
+  const edits = hunks.map(({ oldStart, lines }) => {
+    const removed = lines.filter((line) => line[0] === "-").length;
+    const added = lines.filter((line) => line[0] === "+").length;
+    // Without removed lines, git names the line before the insertion.
+    return { start: removed > 0 ? oldStart : oldStart + 1, removed, added };
+  });
+  return (line) => {
+    let offset = 0;
+    for (const { start, removed, added } of edits) {
+      if (line < start) break;
+      if (line < start + removed) return undefined;
+      offset += added - removed;
+    }
+    return line + offset;
+  };
 }
 
 /** Pairs of equal lines in both lists, in order. */
@@ -32,11 +83,18 @@ export function matchLines(before: string[], after: string[]): [number, number][
     const positions = new Map<string, number[]>();
     for (let i = start + rows - 1; i >= start; i--) {
       const line = before[i] ?? "";
-      positions.set(line, [...(positions.get(line) ?? []), i]);
+      const list = positions.get(line);
+      if (list) list.push(i);
+      else positions.set(line, [i]);
     }
+    let last = -1;
     for (let j = start; j < start + columns; j++) {
-      const i = positions.get(after[j] ?? "")?.pop();
-      if (i !== undefined) pairs.push([i, j]);
+      const list = positions.get(after[j] ?? "") ?? [];
+      while ((list.at(-1) ?? last + 1) <= last) list.pop();
+      const i = list.pop();
+      if (i === undefined) continue;
+      pairs.push([i, j]);
+      last = i;
     }
   } else {
     // Length of the longest common subsequence from (i, j) on.
@@ -59,53 +117,73 @@ export function matchLines(before: string[], after: string[]): [number, number][
   return pairs;
 }
 
+const place = (sign: string | undefined, position: number) => `${sign}${position}`;
+
+/** The changes that are in both versions of the diff: the same text at the same place of the base. */
+function matchChanges(then: Change[], now: Change[], map: LineMap): Set<Change> {
+  const places = Map.groupBy(now, ({ line, position }) => place(line[0], position));
+  const earlier = Map.groupBy(then, ({ line, position }) => {
+    if (line[0] === "-") return place("-", map(position) ?? Number.NaN);
+    // An added line stays where one of the lines around it is.
+    const before = position === 0 ? 0 : map(position);
+    const after = (map(position + 1) ?? Number.NaN) - 1;
+    return place("+", before !== undefined && places.has(place("+", before)) ? before : after);
+  });
+  const matched = new Set<Change>();
+  for (const [key, old] of earlier) {
+    const current = places.get(key) ?? [];
+    const keys = (changes: Change[]) => changes.map((change) => change.key);
+    for (const [i, j] of matchLines(keys(old), keys(current))) {
+      for (const change of [old[i], current[j]]) if (change) matched.add(change);
+    }
+  }
+  return matched;
+}
+
+/** The hunk that is closest to a line of the base. */
+function closest(hunks: Hunk[], line: number): Hunk | undefined {
+  const distance = ({ oldStart, lines }: Hunk) => {
+    const end = oldStart + lines.filter((l) => l[0] === "-" || l[0] === " ").length;
+    return Math.max(oldStart - line, line - end, 0);
+  };
+  return hunks.reduce<Hunk | undefined>((best, h) => (best && distance(best) <= distance(h) ? best : h), undefined);
+}
+
 /**
- * Compare two versions of a diff by what they add and remove. Context and line numbers do not count: a hunk that only
- * moved because the base did is not a change to review again.
+ * Compare two versions of a diff by what they add and remove, and where. Context does not count: a hunk that only
+ * looks different because the base changed around it needs no second review. In doubt a line counts as new.
+ *
+ * `base` holds what changed between the bases of the two versions, without context.
  */
-export function compareDiffs(before: Hunk[], after: Hunk[]): Pick<Since, "hunks" | "dropped"> {
+export function compareDiffs(before: Hunk[], after: Hunk[], base: Hunk[]): Pick<Since, "hunks" | "dropped"> {
   const hunks: Since["hunks"] = {};
   const dropped: Since["dropped"] = [];
   const earlier = byOrigin(before);
   const later = byOrigin(after);
+  const bases = byOrigin(base);
 
   for (const [name, now] of later) {
     const then = earlier.get(name) ?? [];
-    const old = then.flatMap((hunk) => hunk.lines.filter(isChange).map((line) => ({ hunk, line })));
-    const owners = now.flatMap((hunk) =>
-      hunk.lines.flatMap((line, index) => (isChange(line) ? [{ hunk, line, index }] : [])),
-    );
+    const map = lineMap(bases.get(name) ?? []);
     const entry = (hunk: Hunk) => {
       const change = hunks[hunk.id] ?? { fresh: [], gone: [] };
       hunks[hunk.id] = change;
       return change;
     };
-    const pairs = matchLines(
-      old.map(({ line }) => line),
-      owners.map(({ line }) => line),
-    );
-    const partner = new Map(pairs);
-    const known = new Set(pairs.map(([, j]) => j));
-    for (const [j, { hunk, index }] of owners.entries()) if (!known.has(j)) entry(hunk).fresh.push(index);
-    // A line that is gone belongs where its neighbours are now, first those from its own earlier hunk.
-    const kept = [...partner.keys()].sort((a, b) => a - b);
-    let next = 0;
-    for (const [i, { hunk, line }] of old.entries()) {
-      if (partner.has(i)) {
-        next++;
-        continue;
-      }
-      const around = [kept[next - 1], kept[next]].filter((k) => k !== undefined);
-      const neighbour = around.find((k) => old[k]?.hunk === hunk) ?? around[0];
-      const target = neighbour === undefined ? now[0] : owners[partner.get(neighbour) ?? -1]?.hunk;
-      if (target) entry(target).gone.push(line);
+    const [old, current] = [changesOf(then), changesOf(now)];
+    const matched = matchChanges(old, current, map);
+    for (const change of current) if (!matched.has(change)) entry(change.hunk).fresh.push(change.index);
+    for (const change of old) {
+      if (matched.has(change)) continue;
+      const target = closest(now, map(change.position) ?? change.position);
+      if (target) entry(target).gone.push(change.line);
     }
     // A new mode, name or binary content has no lines.
     const details = (list: Hunk[]) => JSON.stringify([list[0]?.file, list[0]?.info]);
     if (now[0] && details(then) !== details(now)) entry(now[0]);
   }
   for (const [name, then] of earlier) {
-    if (!later.has(name)) dropped.push({ file: name, lines: then.flatMap(({ lines }) => lines.filter(isChange)) });
+    if (!later.has(name)) dropped.push({ file: name, lines: changesOf(then).map(({ line }) => line) });
   }
   return { hunks, dropped };
 }

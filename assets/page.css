@@ -667,7 +667,7 @@ th.fresh {
 .news .tile:not(.changed) {
   opacity: 0.25;
 }
-.news .settled > :not(.opener, .unchanged, .row),
+.news .settled > :not(.opener, .unchanged, .row, :has(.text, .form)),
 .news .settled .why,
 .news .row:not(:has(.changed, .text, .form)),
 .news .hunk:not(.changed, :has(.text, .form)) {

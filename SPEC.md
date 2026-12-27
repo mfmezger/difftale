@@ -74,7 +74,7 @@ difftale guide                           instructions and JSON schema for the ag
 - The page opens with the title, the summary and a map of the change: one row per chapter, one tile per hunk, as wide as the hunk is long. It shows what was added and removed, which hunks are tests and which ones a check is about. The map is computed.
 - A chapter can have a `flow`: the steps before and after the change. The agent names the steps, `render` draws them and puts equal steps below each other.
 - A check is also shown next to the hunk it is about. If the agent answered it, the page shows the result, the command and its output.
-- Next to a hunk stand the tests that cover it, or "No test covers this". The agent names them; `render` checks only that they exist.
+- Next to a hunk stand the tests that cover it, or that the agent found none. The page says that the agent named them; `render` checks only that the name occurs in the file.
 - Dark is the default; `t` switches to light and the browser remembers it. Headings and code use JetBrains Mono (SIL Open Font License), embedded in the page and without ligatures; running text uses the system font. Blue is the only accent; red and green are reserved for the diff.
 - Unified or side-by-side view (`s`). The words that changed within a line are marked.
 - Long hunks are folded behind a button that says how many lines it hides.
@@ -84,7 +84,7 @@ difftale guide                           instructions and JSON schema for the ag
 ## Reviewing again
 
 - `collect --since REF` compares the diff with the one at REF, an earlier commit of the branch. REF can also be the tree of an earlier `--worktree` run. The earlier diff has its own merge base, so changes that came in from the base do not count.
-- Only added and removed lines count, not context or line numbers. New lines are marked, and earlier changes that are gone are listed at their hunk, or at the top if the whole file is gone.
+- A line counts as reviewed only if the same text was added or removed at the same place of the base. If the base itself changed, places are translated; in doubt a line counts as new. After a rebase this does not work for a tree, because its base is unknown. New lines are marked, and earlier changes that are gone are listed at their hunk, or at the top if the whole file is gone.
 - The page then opens with only the hunks that changed, and those with a comment whose code did not change. It says how many are hidden in each chapter, and `u` shows everything.
 - "Copy as prompt" names the REF, so the agent can make the next page when it has fixed the comments.
 

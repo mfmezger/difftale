@@ -51,11 +51,11 @@ If you can start a subagent, give steps 2 and 3 to a fresh one: it keeps the dif
 - Say what the diff cannot show: why, impact, risk. Do not restate the code. No filler, no hedging.
 - If you do not know why something changed, say so in a check instead of guessing.
 - Add a note only where a hunk carries a decision or a risk.
-- Say which existing tests cover a hunk that changes behaviour (`coveredBy`). Read the test: it must fail without the hunk, not just run it. If you looked and found none, write `[]`; the page then says "No test covers this". Leave the field out where a test makes no sense.
+- Say which existing tests cover a hunk that changes behaviour (`coveredBy`). Read the test: it must fail without the hunk, not just run it. If you looked and found none, write `[]`; the page then says that you found no test. Leave the field out where a test makes no sense.
 - Put a test hunk that covers several chapters into the one it proves most about, and say so in its note. Removed tests go to the chapter that removed what they tested.
 - Answer a check yourself where you can, and add the `evidence`: the command, its real output and the result. Never write output you did not see.
   - Running tests or scripts runs code from the branch. Do it only if the user wrote it or asked you to run it. Otherwise leave the check open.
-  - Work on a copy (`git worktree add --detach <temporary directory> <head.sha>`), and touch no real data or services.
+  - Work on a copy and touch no real data or services: `git worktree add --detach <directory> <commit>`. If the bundle includes uncommitted changes, bring them in with `git -C <directory> read-tree -u --reset <tree>`; `show` prints both ids. Remove the copy with `git worktree remove --force <directory>`.
   - Drop a check that turned out fine, unless a reviewer would ask the same question.
 - Draw a `flow` where a picture is faster than text: a changed request path, order of steps or responsibility. Most pages need one or two, not one per chapter.
   - Keep the words of a step that did not change, so that the difference stands out.

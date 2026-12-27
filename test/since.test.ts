@@ -17,9 +17,14 @@ test("matches lines in order", () => {
   ]);
   expect(matchLines([], ["a"])).toEqual([]);
   expect(matchLines(["a", "a"], ["a"])).toEqual([[0, 0]]);
-  // Too long to compare every pair: equal lines are matched without their order.
-  const many = Array.from({ length: 3000 }, (_, i) => `${i}`);
-  expect(matchLines(["x", ...many, "y"], ["z", ...many.toReversed(), "w"])).toHaveLength(3000);
+  // Too long to compare every pair: still in order, so a line that moved is not matched.
+  const many = Array.from({ length: 6000 }, (_, i) => `${i}`);
+  const moved = [...many.slice(0, 100), ...many.slice(101, 5900), "100", ...many.slice(5900)];
+  const pairs = matchLines(["x", ...many, "y"], ["z", ...moved, "w"]);
+  expect(pairs).toHaveLength(5999);
+  expect(pairs.every(([i, j], k) => k === 0 || (i > (pairs[k - 1]?.[0] ?? 0) && j > (pairs[k - 1]?.[1] ?? 0)))).toBe(
+    true,
+  );
 });
 
 test("finds what is new, what is gone and what stayed since a commit", () => {
@@ -54,13 +59,36 @@ test("puts a line that is gone next to the lines of its earlier hunk", () => {
   expect(since?.hunks).toEqual({ H2: { fresh: [], gone: ["+gone"] } });
 });
 
+test("a line that moved is new, even past unchanged code or to another function", () => {
+  const sinceEdit = (base: string, first: string, second: string) => {
+    const repo = new Repo({ "a.txt": base });
+    repo.write({ "a.txt": first });
+    repo.commit("one");
+    const reviewed = head(repo);
+    repo.write({ "a.txt": second });
+    repo.commit("two");
+    return collect({ cwd: repo.dir, base: "main", since: reviewed }).since?.hunks;
+  };
+  const code = "def pay():\n    debit()\n    log()\n";
+  expect(
+    sinceEdit(code, code.replace("    debit", "    auth()\n    debit"), code.replace("    log", "    auth()\n    log")),
+  ).toEqual({ H1: { fresh: [2], gone: ["+    auth()"] } });
+
+  const two = `first\nold()\n${numbered(1, 20)}second\nold()\n`;
+  expect(sinceEdit(two, two.replace("old()", "new()"), two.replace(/old\(\)\n$/, "new()\n"))).toEqual({
+    H1: { fresh: [3, 4], gone: ["-old()", "+new()"] },
+  });
+  expect(sinceEdit("a\n", "a\nb\n", "a\nb")).toEqual({ H1: { fresh: [1], gone: ["+b"] } });
+});
+
 test("changes that came in from the base do not count", () => {
   const repo = new Repo({ "a.txt": numbered(1, 20), "z.txt": "z\n" });
-  repo.write({ "a.txt": numbered(1, 20).replace("line 18\n", "changed\n") });
+  repo.write({ "a.txt": numbered(1, 20).replace("line 18\n", "changed\nadded\n") });
   repo.commit("one");
   const reviewed = head(repo);
   repo.git("switch", "-q", "main");
-  repo.write({ "a.txt": numbered(1, 20).replace("line 15\n", "new context\n"), "z.txt": "zz\n" });
+  const moved = `top\n${numbered(1, 20).replace("line 5\n", "").replace("line 15\n", "new context\nmore\n")}`;
+  repo.write({ "a.txt": moved, "z.txt": "zz\n" });
   repo.commit("elsewhere");
   repo.git("switch", "-q", "feature");
   repo.git("rebase", "-q", "main");
@@ -68,6 +96,12 @@ test("changes that came in from the base do not count", () => {
   const { since, hunks } = collect({ cwd: repo.dir, base: "main", since: reviewed });
   expect(hunks).toHaveLength(1);
   expect(since).toEqual({ sha: reviewed, hunks: {}, dropped: [] });
+
+  // The same change at another place is not the reviewed one, although the base moved.
+  repo.write({ "a.txt": moved.replace("line 12\n", "changed\nadded\n") });
+  repo.commit("two");
+  const again = collect({ cwd: repo.dir, base: "main", since: reviewed });
+  expect(again.since?.hunks).toEqual({ H1: { fresh: [3, 4, 5], gone: ["-line 18", "+changed", "+added"] } });
 });
 
 test("sees new names, modes and binary content, and compares with an uncommitted state", () => {
@@ -88,12 +122,14 @@ test("sees new names, modes and binary content, and compares with an uncommitted
 test("show prints an overview, hunks by id or file, and marks new lines", () => {
   const repo = new Repo({ "a.txt": "a\n", "b.txt": "b\n" });
   repo.write({ "a.txt": "a1\n", "b.txt": "b1\n" });
-  repo.commit("one");
+  repo.commit("one\n\nBecause.");
   const reviewed = head(repo);
   repo.write({ "a.txt": "a2\n" });
   repo.commit("two");
   const bundle = collect({ cwd: repo.dir, base: "main", since: reviewed });
   const since = `changed since ${reviewed.slice(0, 10)}`;
+  expect(show(bundle, [])).toMatch(new RegExp(`^Bundle ${bundle.id}\nmain\\.\\.\\.feature at`));
+  expect(show(bundle, [])).toContain("one\n\n    Because.");
   expect(show(bundle, [])).toContain(`Hunks (2)\n  H1 a.txt +1 -1  ${since}\n  H2 b.txt +1 -1\n`);
   expect(show(bundle, ["a.txt", "H1"])).toBe(
     `=== H1 a.txt +1 -1\n@@ -1 +1 @@\n  -a\n* +a2\n--- no longer in the diff since ${reviewed.slice(0, 10)}\n  +a1\n`,

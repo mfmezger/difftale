@@ -376,13 +376,11 @@ test("the end lists what is left to review and copies the comments", async () =>
 });
 
 test("a second review shows only what is new and hunks with open comments", async () => {
-  const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}\n`);
-  const files = (change: Record<string, string> = {}) => ({ "a.ts": "a\n", "b.ts": "b\n", "c.ts": "c\n", ...change });
-  const repo = new Repo(files({ "long.txt": lines(40).join("") }));
-  repo.write(files({ "a.ts": "a1\n", "b.ts": "b1\n", "c.ts": "c1\n" }));
+  const repo = new Repo({ "a.ts": "a\n", "b.ts": "b\n", "c.ts": "c\n", "d.ts": "d\n" });
+  repo.write({ "a.ts": "a1\n", "b.ts": "b1\n", "c.ts": "c1\n", "d.ts": "d1\n" });
   repo.commit("x");
   const before = open(await pageOf(repo));
-  for (const hunk of before.all(".hunk")) {
+  for (const hunk of before.all(".hunk").slice(0, 3)) {
     before.press("Comment", hunk);
     const area = before.document.querySelector("textarea");
     if (area) area.value = `about ${hunk.dataset.file}`;
@@ -396,19 +394,31 @@ test("a second review shows only what is new and hunks with open comments", asyn
   repo.write({ "a.ts": "a1\na2\n" });
   repo.commit("y");
   const bundle = collect({ cwd: repo.dir, base: "main", since: reviewed });
-  const html = await pageFor(bundle);
+  const html = await pageFor(bundle, (story) => {
+    story.chapters = story.chapters.slice(0, 2);
+    story.mechanical = ["H3", "H4"];
+  });
   const page = open(html, { stored: before.storage() });
   const news = () => page.document.body.classList.contains("news");
   expect(news()).toBe(true);
   expect(page.all(".hunk.changed").map(({ dataset }) => dataset.file)).toEqual(["a.ts"]);
   expect(texts(page.all(".fresh td"))).toEqual(["a2"]);
   expect(page.all("section.settled")).toHaveLength(2);
-  expect(page.document.querySelector(".since")?.textContent).toContain("1 hunk of 3 changed since");
+  expect(page.document.querySelector(".since")?.textContent).toContain("1 hunk of 4 changed since");
   expect(texts(page.all("#outdated .now a"))).toEqual(["H1"]);
+  // Unchanged hunks with an open comment stay visible, also in a section that has nothing new.
+  const shown = (hunk: HTMLElement) => {
+    for (let node: HTMLElement | null = hunk; node; node = node.parentElement) {
+      if (page.window.getComputedStyle(node).display === "none") return false;
+      if (node.tagName === "DETAILS" && !(node as HTMLDetailsElement).open) return false;
+    }
+    return true;
+  };
+  expect(page.all(".hunk").map(shown)).toEqual([true, true, true, false]);
   page.key("u");
   expect(news()).toBe(false);
   page.key("u");
-  page.window.location.hash = "#H2";
+  page.window.location.hash = "#H4";
   await new Promise((resolve) => page.window.addEventListener("hashchange", resolve));
   expect(news()).toBe(false);
 });
@@ -438,7 +448,7 @@ test("shows evidence of checks and the tests of a hunk", async () => {
   expect(texts(page.all(".ask"))).toEqual(["Check Confirmed Safe?", "Check Open?"]);
   expect(texts(page.all(".tests code"))).toEqual(["new <one>", "old one"]);
   expect(page.all(".tests a").map((link) => link.getAttribute("href"))).toEqual(["#H2"]);
-  expect(texts(page.all(".tests.none"))).toEqual(["No test covers this"]);
+  expect(texts(page.all(".tests.none"))).toEqual(["The agent found no test for this"]);
 });
 
 test("shortcuts do nothing while typing", async () => {

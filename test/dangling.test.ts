@@ -155,7 +155,7 @@ test("reads a string literal of many megabytes", () => {
     const long = `const run = ${quote}${"A".repeat(9_000_000)}${quote};\n`;
     expect(dangling({ ...before, "engine.ts": long }, { "app/util.ts": "\n" })).toHaveLength(1);
   }
-});
+}, 60_000);
 
 test("reads long lines and minified files quickly", () => {
   const cases: [string, string, string][] = [

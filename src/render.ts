@@ -188,8 +188,8 @@ export async function render(bundle: Bundle, story: Story, unassigned: string[])
   /** The tests that cover a hunk, linked if they are part of the change. */
   const coverage = ({ coveredBy }: HunkRef) => {
     if (!coveredBy) return undefined;
-    if (coveredBy.length === 0) return html`<p class="note tests none">No test covers this</p>`;
-    return html`<p class="note tests">Tested by ${coveredBy.map(({ file, test }) => {
+    if (coveredBy.length === 0) return html`<p class="note tests none">The agent found no test for this</p>`;
+    return html`<p class="note tests">Tests named by the agent ${coveredBy.map(({ file, test }) => {
       const inFile = bundle.hunks.filter((hunk) => hunk.file === file);
       const target = inFile.find(({ lines }) => lines.some((line) => line[0] !== "-" && line.includes(test)));
       const name = html`<span title="${file}">${test}</span>`;
@@ -282,7 +282,7 @@ ${omitted.length > 0 && html`<details class="warning" open><summary>${plural(omi
 <div><h2>The change</h2>${map}</div>
 ${story.checks.length + dangling.length > 0 && html`<div class="checks"><h2>Check before you approve</h2><ol>${story.checks.map((c) => html`<li>${prose(c.text)}${c.hunk && html` <a href="#${c.hunk}">${c.hunk}</a>`}${resultOf(c)}${evidenceOf(c)}</li>`)}${dangling.map(({ name, file, references }) => html`<li>Removed from <code>${file}</code> but apparently still used: <code>${name}</code> in ${references.join(", ")}</li>`)}</ol></div>`}
 </div>
-${sections.map((s) => html`<section id="${s.id}"${since && unchanged(s) === s.ids.length + s.tests.length && html` class="settled"`} data-key="${sectionKey([...s.ids, ...s.tests])}"><div class="opener"><h2>${heading(s)}</h2><p class="facts">${factsOf(s)}</p>${s.why && html`<p class="why">${s.why}</p>`}</div>${since && unchanged(s) > 0 && html`<p class="unchanged">Hidden: ${plural(unchanged(s), "hunk")} unchanged since ${earlier}</p>`}${s.body}</section>`)}
+${sections.map((s) => html`<section id="${s.id}"${since && unchanged(s) === s.ids.length + s.tests.length && html` class="settled"`} data-key="${sectionKey([...s.ids, ...s.tests])}"><div class="opener"><h2>${heading(s)}</h2><p class="facts">${factsOf(s)}</p>${s.why && html`<p class="why">${s.why}</p>`}</div>${since && unchanged(s) > 0 && html`<p class="unchanged">${plural(unchanged(s), "hunk")} unchanged since ${earlier}, hidden unless commented</p>`}${s.body}</section>`)}
 </main>
 <script>${raw(asset("page.js"))}</script>
 </body>
