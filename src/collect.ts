@@ -3,7 +3,8 @@ import { findDangling } from "./dangling.js";
 import { parseDiff } from "./diff.js";
 import { findMoves } from "./facts.js";
 import { git, tryGit } from "./git.js";
-import { BUNDLE_VERSION, type Bundle, CliError, type Hunk } from "./types.js";
+import { compareDiffs } from "./since.js";
+import { BUNDLE_VERSION, type Bundle, CliError, type Hunk, type Since } from "./types.js";
 import { snapshotWorktree } from "./worktree.js";
 
 export interface CollectOptions {
@@ -13,6 +14,8 @@ export interface CollectOptions {
   worktree?: boolean;
   /** Git pathspecs without magic, relative to `cwd`. */
   exclude?: string[];
+  /** An earlier commit of the branch, or the tree of an earlier `--worktree` run, to compare the diff with. */
+  since?: string;
   /** Receives problems that do not stop the collection. */
   warn?: (message: string) => void;
 }
@@ -22,6 +25,17 @@ function resolveCommit(ref: string, cwd: string): string {
   if (sha) return sha.trim();
   const hint = ref === "origin/HEAD" ? " Pass a base, or run: git remote set-head origin --auto" : "";
   throw new CliError(`Unknown commit: ${ref}.${hint}`);
+}
+
+/** What was reviewed before: a commit, compared with its own merge base, or a bare tree. */
+function resolveEarlier(ref: string, baseRef: string, baseSha: string, cwd: string) {
+  const tree = tryGit(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{tree}`], { cwd })?.trim();
+  if (!tree) throw new CliError(`Unknown commit: ${ref}. After a force push it may only exist where it was reviewed.`);
+  const sha = tryGit(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], { cwd })?.trim();
+  if (!sha) return { sha: tree, base: baseSha, tree };
+  const base = tryGit(["merge-base", resolveCommit(baseRef, cwd), sha], { cwd })?.trim();
+  if (!base) throw new CliError(`${baseRef} and ${ref} have no common ancestor.`);
+  return { sha, base, tree };
 }
 
 /** The bundle's id: a hash of its hunks. */
@@ -54,7 +68,7 @@ export function collect(options: CollectOptions): Bundle {
   // Plumbing plus explicit settings, so the user's diff configuration cannot change the format. Attributes come from an
   // empty tree: otherwise a "-diff" in the checked-out .gitattributes would hide the lines of a text file.
   const emptyTree = git(["hash-object", "-t", "tree", "--stdin"], { cwd }).trim();
-  const diffTree = (format: string[], paths: string[]) =>
+  const diffTree = (format: string[], paths: string[], [from, to] = [baseSha, tree]) =>
     git(
       [
         ...[
@@ -77,7 +91,7 @@ export function collect(options: CollectOptions): Bundle {
           "--dst-prefix=b/",
           ...format,
         ],
-        ...[baseSha, tree, "--", ...paths],
+        ...[from, to, "--", ...paths],
       ],
       { cwd: options.cwd, env: { GIT_ATTR_SOURCE: emptyTree } }, // pathspecs are relative to the caller
     );
@@ -92,10 +106,18 @@ export function collect(options: CollectOptions): Bundle {
   const kept = new Set(names(pathspecs));
   const committed = exclude.length > 0 ? names([]).filter((name) => !kept.has(name)) : [];
   const excluded = [...new Set([...committed, ...uncommitted])].sort();
-  const hunks = kept.size > 0 ? parseDiff(diffTree(["-p", "-U3", "--full-index"], pathspecs)) : [];
+  const patch = ["-p", "-U3", "--full-index"];
+  const hunks = kept.size > 0 ? parseDiff(diffTree(patch, pathspecs)) : [];
   if (hunks.length === 0) {
     const reason = excluded.length > 0 ? `; ${excluded.length} changed files are excluded` : "";
     throw new CliError(`No changes between ${baseRef} and ${headRef}${reason}.`);
+  }
+
+  let since: Since | undefined;
+  if (options.since !== undefined) {
+    const earlier = resolveEarlier(options.since, baseRef, baseSha, cwd);
+    const before = parseDiff(diffTree(patch, pathspecs, [earlier.base, earlier.tree]));
+    since = { sha: earlier.sha, ...compareDiffs(before, hunks) };
   }
 
   const log = git(["log", "--no-show-signature", "-z", "--format=%H%n%B", `${baseSha}..${headSha}`], { cwd });
@@ -112,6 +134,7 @@ export function collect(options: CollectOptions): Bundle {
     excluded,
     omitted,
     facts: { moved: findMoves(hunks), dangling: findDangling(hunks, tree, repo) },
+    ...(since && { since }),
     hunks,
   };
 }

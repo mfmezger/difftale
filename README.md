@@ -18,13 +18,14 @@ Then ask your agent to explain a branch, a pull request or your uncommitted chan
 
 ```bash
 difftale collect origin/main            # prints the path of bundle.json
+difftale show bundle.json               # prints an overview; add ids or files for the code
 difftale guide                          # how to write story.json
 difftale render bundle.json story.json  # prints the path of the page
 ```
 
 It needs Node 22 and git 2.41 or newer. `difftale --help` lists all options.
 
-On the page, click a line number to comment, then "Copy as prompt" to hand your comments back to the agent. Comments and "Reviewed" ticks stay in your browser.
+On the page, click a line number to comment, then "Copy as prompt" to hand your comments back to the agent. Comments and "Reviewed" ticks stay in your browser. The copied prompt also asks for a new page with `collect --since`, which shows only what changed since your review.
 
 The design is in [SPEC.md](SPEC.md).
 

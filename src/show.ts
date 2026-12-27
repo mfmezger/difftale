@@ -1,0 +1,66 @@
+import { sizeOf } from "./overview.js";
+import { type Bundle, CliError, type Hunk } from "./types.js";
+
+const size = (hunks: Hunk[]) => {
+  const { added, removed } = sizeOf(hunks);
+  return `+${added} -${removed}`;
+};
+const name = ({ id, file, oldFile }: Hunk) => `${id} ${oldFile ? `${oldFile} -> ` : ""}${file}`;
+
+/** What the bundle holds, without the code. */
+function overview({ base, head, commits, excluded, omitted, facts, since, hunks }: Bundle): string {
+  const list = (title: string, lines: string[]) =>
+    lines.length > 0 ? [`\n${title}`, ...lines.map((l) => `  ${l}`)] : [];
+  const mark = (id: string) => (since?.hunks[id] ? `  changed since ${since.sha.slice(0, 10)}` : "");
+  return [
+    `${base.ref}...${head.ref} at ${head.sha}${head.worktree ? ` plus uncommitted changes (tree ${head.tree})` : ""}`,
+    ...list(
+      "Commits",
+      commits.map(({ sha, message }) => `${sha.slice(0, 10)} ${message.split("\n")[0]}`),
+    ),
+    ...list("Excluded files", excluded),
+    ...list("Uncommitted changes not included", omitted),
+    ...list(
+      "Moved code",
+      facts.moved.map(({ from, to, lines }) => `${lines} lines from ${from} to ${to}`),
+    ),
+    ...list(
+      "Removed names that still seem to be used",
+      facts.dangling.map(({ name, file, references }) => `${name} from ${file}, used in ${references.join(", ")}`),
+    ),
+    ...list(
+      `No longer changed since ${since?.sha.slice(0, 10)}`,
+      (since?.dropped ?? []).map(({ file }) => file),
+    ),
+    ...list(
+      `Hunks (${hunks.length})`,
+      hunks.map((hunk) => `${name(hunk)} ${size([hunk])}${mark(hunk.id)}`),
+    ),
+  ].join("\n");
+}
+
+function hunkText(hunk: Hunk, since: Bundle["since"]): string {
+  const change = since?.hunks[hunk.id];
+  const fresh = new Set(change?.fresh);
+  return [
+    `=== ${name(hunk)} ${size([hunk])}`,
+    ...(hunk.info ?? []),
+    ...(hunk.lines.length > 0 ? [`@@ -${hunk.oldStart} +${hunk.newStart} @@`] : []),
+    ...hunk.lines.map((line, i) => (since ? `${fresh.has(i) ? "*" : " "} ${line}` : line)),
+    ...(change && change.gone.length > 0
+      ? [`--- no longer in the diff since ${since?.sha.slice(0, 10)}`, ...change.gone.map((line) => `  ${line}`)]
+      : []),
+  ].join("\n");
+}
+
+/** The bundle as text: an overview, or the hunks with these ids or files. */
+export function show(bundle: Bundle, wanted: string[]): string {
+  if (wanted.length === 0) return `${overview(bundle)}\n`;
+  const picked = new Set<Hunk>();
+  for (const item of wanted) {
+    const found = bundle.hunks.filter(({ id, file, oldFile }) => [id, file, oldFile].includes(item));
+    if (found.length === 0) throw new CliError(`No hunk or file "${item}" in the bundle.`, 2);
+    for (const hunk of found) picked.add(hunk);
+  }
+  return `${[...picked].map((hunk) => hunkText(hunk, bundle.since)).join("\n\n")}\n`;
+}

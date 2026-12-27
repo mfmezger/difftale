@@ -81,7 +81,28 @@
               "additionalProperties": false,
               "properties": {
                 "id": { "type": "string" },
-                "note": { "type": "string", "description": "at most 15 words: the decision or risk in this hunk" }
+                "note": { "type": "string", "description": "at most 15 words: the decision or risk in this hunk" },
+                "coveredBy": {
+                  "type": "array",
+                  "description": "for a hunk that changes behaviour: up to 3 tests that would fail without it, from anywhere in the repository; [] if you looked and there is none",
+                  "items": {
+                    "type": "object",
+                    "required": ["file", "test"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "path from the root of the repository"
+                      },
+                      "test": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "the test's name exactly as in the file"
+                      }
+                    }
+                  }
+                }
               }
             }
           },
@@ -115,7 +136,26 @@
         "additionalProperties": false,
         "properties": {
           "text": { "type": "string", "minLength": 1, "description": "one sentence a reviewer should verify" },
-          "hunk": { "type": "string", "description": "id of the hunk it is about" }
+          "hunk": { "type": "string", "description": "id of the hunk it is about" },
+          "evidence": {
+            "type": "object",
+            "description": "what you ran to answer the check; leave it out if you ran nothing",
+            "required": ["command", "output", "result"],
+            "additionalProperties": false,
+            "properties": {
+              "command": { "type": "string", "minLength": 1, "description": "the command, ready to be run again" },
+              "output": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the relevant part of its real output, at most 20 lines"
+              },
+              "result": {
+                "type": "string",
+                "enum": ["ok", "problem", "unclear"],
+                "description": "ok: the risk is not real; problem: it is; unclear: a person has to decide"
+              }
+            }
+          }
         }
       }
     }

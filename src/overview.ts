@@ -28,7 +28,7 @@ export interface MapRow {
 }
 
 /** A picture of the change: one row per section, one tile per hunk, as wide as the hunk is long. */
-export function changeMap(rows: MapRow[], questioned: Set<string>): Html {
+export function changeMap(rows: MapRow[], questioned: Set<string>, changed: Set<string>): Html {
   const total = (hunks: Hunk[]) => {
     const { added, removed } = sizeOf(hunks);
     return added + removed;
@@ -49,7 +49,7 @@ export function changeMap(rows: MapRow[], questioned: Set<string>): Html {
       return html`<div class="map-row"><a class="map-title" href="#${id}">${title}</a><div class="tiles${all.length > MAX_IN_LINE && " many"}">${all
         .slice(0, MAX_TILES)
         .map((hunk) => {
-          const kind = `${isTest.has(hunk) ? " test" : ""}${questioned.has(hunk.id) ? " asked" : ""}`;
+          const kind = `${isTest.has(hunk) ? " test" : ""}${questioned.has(hunk.id) ? " asked" : ""}${changed.has(hunk.id) ? " changed" : ""}`;
           return tile([hunk], hunk.id, `${hunk.id} ${hunk.file}`, kind);
         })}${rest.length > 0 && tile(rest, id, `${rest.length} more hunks`, "")}</div><span class="size">${sizeText(sizeOf(all))}</span></div>`;
     },

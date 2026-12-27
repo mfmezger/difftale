@@ -22,6 +22,16 @@ export interface Facts {
   dangling: { name: string; file: string; references: string[] }[];
 }
 
+/** How the diff differs from the one at an earlier commit. */
+export interface Since {
+  /** The commit, or the tree of an earlier `--worktree` run. */
+  sha: string;
+  /** Only hunks that changed: indexes of the lines that are new, and lines that are no longer there. */
+  hunks: Record<string, { fresh: number[]; gone: string[] }>;
+  /** Files that were part of the diff and no longer are. */
+  dropped: { file: string; lines: string[] }[];
+}
+
 export interface Bundle {
   version: number;
   /** Hash of the hunks. The story repeats it, so a story cannot be rendered against a different diff. */
@@ -36,12 +46,23 @@ export interface Bundle {
   /** Uncommitted changes that `--worktree` could not include, as phrases for the reader. */
   omitted: string[];
   facts: Facts;
+  /** With `--since` only. */
+  since?: Since;
   hunks: Hunk[];
 }
 
 export interface HunkRef {
   id: string;
   note?: string;
+  /** Existing tests that would fail without this hunk. Empty: there is none. Missing: the agent says nothing. */
+  coveredBy?: { file: string; test: string }[];
+}
+
+export interface Check {
+  text: string;
+  hunk?: string;
+  /** What the agent ran to answer the question, as it reports it. */
+  evidence?: { command: string; output: string; result: "ok" | "problem" | "unclear" };
 }
 
 /** One step of a process the change affects. */
@@ -71,7 +92,7 @@ export interface Story {
   summary: string[];
   chapters: Chapter[];
   mechanical: string[];
-  checks: { text: string; hunk?: string }[];
+  checks: Check[];
 }
 
 /** An expected failure: printed without a stack trace, with its exit code. */

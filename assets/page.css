@@ -615,6 +615,104 @@ nav a.done span:last-child::after {
   overflow-x: auto;
   font: 12px / 1.5 var(--mono);
 }
+/* Since the last review */
+.since {
+  margin: 0 0 24px;
+}
+.since > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 0 0 8px;
+}
+.key.now::before,
+.fresh > :first-child,
+th.fresh {
+  box-shadow: inset 4px 0 0 var(--ink);
+}
+.key.now::before {
+  width: 4px;
+  background: none;
+}
+.gone {
+  padding: 4px 10px;
+  border-top: 1px solid var(--line);
+}
+.since .gone {
+  border: 0;
+}
+.gone summary,
+.evidence summary {
+  margin: 0;
+  font-size: 13px;
+}
+.gone pre,
+.evidence pre {
+  overflow: auto;
+  max-height: 320px;
+  margin: 8px 0;
+  font: 12px / 1.5 var(--mono);
+}
+.gone pre span {
+  display: block;
+}
+.unchanged {
+  display: none;
+  color: var(--muted);
+}
+.news .unchanged {
+  display: block;
+}
+.news .tile:not(.changed) {
+  opacity: 0.25;
+}
+.news .settled > :not(.opener, .unchanged, .row),
+.news .settled .why,
+.news .row:not(:has(.changed, .text, .form)),
+.news .hunk:not(.changed, :has(.text, .form)) {
+  display: none;
+}
+
+/* Checks that were run, and tests */
+.result {
+  padding: 1px 7px;
+  border: 1px solid currentcolor;
+  border-radius: 10px;
+  color: var(--muted);
+  font: 11px var(--mono);
+  white-space: nowrap;
+}
+.result.ok {
+  color: light-dark(#1a7f37, #3fb950);
+}
+.result.problem {
+  color: light-dark(#c0303a, #f0626a);
+}
+.evidence {
+  margin-top: 6px;
+}
+.evidence pre {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--soft);
+}
+.command {
+  font-weight: 700;
+}
+.tests {
+  color: var(--muted);
+}
+.tests code {
+  display: block;
+  margin-top: 4px;
+  background: none;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.tests.none {
+  color: var(--warn);
+}
 .folded .rest,
 .split,
 .side-by-side table:not(.split) {
