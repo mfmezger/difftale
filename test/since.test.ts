@@ -1,12 +1,15 @@
 import { expect, test } from "vitest";
 import { collect } from "../src/collect.js";
 import { show } from "../src/show.js";
-import { matchLines, reviewRef } from "../src/since.js";
+import { matchLines, nextCollect } from "../src/since.js";
 import { checkStory } from "../src/story.js";
+import type { Bundle } from "../src/types.js";
 import { Repo, storyFor } from "./repo.js";
 
 const numbered = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => `line ${from + i}\n`).join("");
+/** What a page of this bundle tells the agent to pass as `--since`. */
+const ref = (bundle: Bundle) => nextCollect(bundle).split(" ").at(-1);
 const head = (repo: Repo) => repo.git("rev-parse", "HEAD").trim();
 
 test("matches lines in order", () => {
@@ -111,7 +114,7 @@ test("sees new names, modes and binary content, and compares with an uncommitted
   const { tree } = reviewed.head;
   repo.git("mv", "a.txt", "moved.txt");
   repo.write({ "b.bin": Buffer.from([0, 3]), "c.txt": "d\n" });
-  const { since, hunks } = collect({ cwd: repo.dir, base: "main", worktree: true, since: reviewRef(reviewed) });
+  const { since, hunks } = collect({ cwd: repo.dir, base: "main", worktree: true, since: ref(reviewed) });
   expect(since?.sha).toBe(tree);
   expect(hunks.map(({ id, file }) => [file, since?.hunks[id]])).toEqual([
     ["b.bin", { fresh: [], gone: [] }],
@@ -131,13 +134,46 @@ test("an uncommitted state is compared with its own base", () => {
   repo.git("switch", "-q", "feature");
   repo.git("merge", "-q", "-s", "ours", "main");
   // The merge dropped both changes of the base, which nobody has reviewed.
-  const { since, hunks } = collect({ cwd: repo.dir, base: "main", worktree: true, since: reviewRef(reviewed) });
+  const { since, hunks } = collect({ cwd: repo.dir, base: "main", worktree: true, since: ref(reviewed) });
   expect(hunks.map(({ file }) => file)).toEqual(["a.txt", "b.txt"]);
   expect(since).toMatchObject({
     hunks: { H1: { fresh: expect.arrayContaining([1]) }, H2: { fresh: [0, 1] } },
     dropped: [],
   });
   expect(() => collect({ cwd: repo.dir, base: "main", since: reviewed.head.tree })).toThrow("Pass BASE..TREE");
+});
+
+test("names the whole command for the next review", () => {
+  const repo = new Repo({ "a.txt": "a\n", "sub/b.lock": "b\n", "sub/it's.txt": "c\n" });
+  repo.write({ "a.txt": "a1\n", "sub/b.lock": "b1\n", "sub/it's.txt": "c1\n" });
+  repo.commit("one");
+  const [base, now] = [repo.git("rev-parse", "main").slice(0, 12), head(repo).slice(0, 12)];
+  const bundle = collect({ cwd: `${repo.dir}/sub`, base: "main", exclude: ["*.lock", "it's.txt"] });
+  expect(nextCollect(bundle)).toBe(
+    `difftale collect main --head feature --exclude 'sub/*.lock' --exclude 'sub/it'\\''s.txt' --since ${base}..${now}`,
+  );
+  const again = collect({ cwd: repo.dir, base: "main", head: "feature", exclude: bundle.exclude, since: ref(bundle) });
+  expect(again).toMatchObject({ excluded: bundle.excluded, since: { sha: head(repo), hunks: {}, dropped: [] } });
+
+  repo.git("switch", "-q", "--detach");
+  expect(nextCollect(collect({ cwd: repo.dir, base: "main" }))).toBe(`difftale collect main --since ${base}..${now}`);
+  expect(nextCollect(collect({ cwd: repo.dir, base: "main", worktree: true }))).toContain(
+    "collect main --worktree --since",
+  );
+});
+
+test("translates places for more files than fit on a command line", () => {
+  const files = (text: string) => Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`f${i}.txt`, text]));
+  const repo = new Repo(files(numbered(1, 9)));
+  repo.write(files(numbered(1, 10)));
+  repo.commit("one");
+  const reviewed = head(repo);
+  repo.git("switch", "-q", "main");
+  repo.write(files(`top\n${numbered(1, 9)}`));
+  repo.commit("elsewhere");
+  repo.git("switch", "-q", "feature");
+  repo.git("rebase", "-q", "main");
+  expect(collect({ cwd: repo.dir, base: "main", since: reviewed }).since).toMatchObject({ hunks: {}, dropped: [] });
 });
 
 test("another similarity of a renamed file is not a change", () => {
@@ -166,7 +202,7 @@ test("show prints an overview, hunks by id or file, and marks new lines", () => 
   const bundle = collect({ cwd: repo.dir, base: "main", since: reviewed });
   const since = `changed since ${reviewed.slice(0, 10)}`;
   expect(show(bundle, [])).toMatch(
-    new RegExp(`^Bundle ${bundle.id}\nmain\\.\\.\\.feature at .*\nFor the next review: --since ${reviewRef(bundle)}\n`),
+    new RegExp(`^Bundle ${bundle.id}\nmain\\.\\.\\.feature at .*\nFor the next review: ${nextCollect(bundle)}\n`),
   );
   expect(show(bundle, [])).toContain("one\n\n    Because.");
   expect(show(bundle, [])).toContain(`Hunks (2)\n  H1 a.txt +1 -1  ${since}\n  H2 b.txt +1 -1\n`);
@@ -174,6 +210,11 @@ test("show prints an overview, hunks by id or file, and marks new lines", () => 
     `=== H1 a.txt +1 -1\n@@ -1 +1 @@\n  -a\n* +a2\n--- no longer in the diff since ${reviewed.slice(0, 10)}\n  +a1\n`,
   );
   expect(show({ ...bundle, since: undefined }, ["H2"])).toBe("=== H2 b.txt +1 -1\n@@ -1 +1 @@\n-b\n+b1\n");
+  repo.write({ "a.txt": "a\n" });
+  repo.commit("three");
+  const dropped = collect({ cwd: repo.dir, base: "main", since: reviewed });
+  expect(show(dropped, [])).toContain("  a.txt (2 lines, show them by the name of the file)\n");
+  expect(show(dropped, ["a.txt"])).toBe(`=== a.txt, no longer in the diff since ${reviewed.slice(0, 10)}\n-a\n+a1\n`);
   expect(() => show(bundle, ["H9"])).toThrow('No hunk or file "H9"');
 });
 

@@ -6,7 +6,7 @@ import { Highlighter, language, type Token } from "./highlight.js";
 import { type Html, html, prose, raw } from "./html.js";
 import { changedSpans, pairLines, type Spans } from "./intraline.js";
 import { changeMap, flowChart, sizeOf, sizeText } from "./overview.js";
-import { reviewRef } from "./since.js";
+import { nextCollect } from "./since.js";
 import type { Bundle, Check, Facts, Hunk, HunkRef, Since, Story } from "./types.js";
 
 type Side = "old" | "new";
@@ -266,7 +266,7 @@ ${tests.length > 0 && html`<details><summary>Tests (${tests.length})</summary>${
 <title>${story.title}</title>
 <style>${raw(fontFace())}${raw(asset("page.css"))}${raw(highlighter.css())}</style>
 </head>
-<body data-key="${hash(bundle.repo, base.ref, head.ref)}" data-ref="${head.ref}" data-sha="${head.sha}" data-base="${base.ref}" data-review="${reviewRef(bundle)}"${head.worktree && html` data-worktree`}${since && html` data-since="${earlier}"`}>
+<body data-key="${hash(bundle.repo, base.ref, head.ref)}" data-ref="${head.ref}" data-sha="${head.sha}" data-next="${nextCollect(bundle)}"${head.worktree && html` data-worktree`}${since && html` data-since="${earlier}"`}>
 <nav aria-label="Chapters">${sections.map((s) => html`<a href="#${s.id}">${heading(s)}</a>`)}<div id="tools"></div></nav>
 <main>
 <header class="cover">

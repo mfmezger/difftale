@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { posix } from "node:path";
 import { findDangling } from "./dangling.js";
 import { parseDiff } from "./diff.js";
 import { findMoves } from "./facts.js";
@@ -14,11 +15,14 @@ export interface CollectOptions {
   worktree?: boolean;
   /** Git pathspecs without magic, relative to `cwd`. */
   exclude?: string[];
-  /** What was reviewed before, see `reviewRef`, to compare the diff with. */
+  /** What was reviewed before, see `nextCollect`, to compare the diff with. */
   since?: string;
   /** Receives problems that do not stop the collection. */
   warn?: (message: string) => void;
 }
+
+/** More paths than this may not fit on a command line. Git then looks at all files. */
+const MAX_PATHS = 200;
 
 function resolveCommit(ref: string, cwd: string): string {
   const sha = tryGit(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], { cwd });
@@ -27,7 +31,7 @@ function resolveCommit(ref: string, cwd: string): string {
   throw new CliError(`Unknown commit: ${ref}.${hint}`);
 }
 
-/** The version that was reviewed before, named as `reviewRef` does: a commit, or BASE..TREE for uncommitted changes. */
+/** The version that was reviewed before, BASE..COMMIT or BASE..TREE as `nextCollect` names it, or just a commit. */
 function resolveEarlier(ref: string, baseRef: string, cwd: string) {
   const parse = (name: string) =>
     tryGit(["rev-parse", "--verify", "--quiet", "--end-of-options", name], { cwd })?.trim();
@@ -37,7 +41,7 @@ function resolveEarlier(ref: string, baseRef: string, cwd: string) {
   if (range) {
     const [base, tree] = [parse(`${range[1]}^{commit}`), parse(`${range[2]}^{tree}`)];
     if (!base || !tree) throw unknown(ref);
-    return { sha: tree, base, tree };
+    return { sha: parse(`${range[2]}^{commit}`) ?? tree, base, tree };
   }
   const sha = parse(`${ref}^{commit}`);
   if (!sha) {
@@ -59,6 +63,7 @@ export function hashHunks(hunks: Hunk[]): string {
 /** Diff BASE...HEAD in the repository at `cwd` and return everything an agent needs to write the story. */
 export function collect(options: CollectOptions): Bundle {
   const repo = git(["rev-parse", "--show-toplevel"], options).replace(/\n$/, "");
+  const prefix = git(["rev-parse", "--show-prefix"], options).replace(/\n$/, "");
   const cwd = repo;
   const baseRef = options.base ?? "origin/HEAD";
   const headSha = resolveCommit(options.head ?? "HEAD", cwd);
@@ -131,9 +136,10 @@ export function collect(options: CollectOptions): Bundle {
     const earlier = resolveEarlier(options.since, baseRef, cwd);
     const before = parseDiff(diffTree(patch, pathspecs, [earlier.base, earlier.tree]));
     // How the base itself moved on, only for the files in question.
-    const files = new Set([...before, ...hunks].map(({ file, oldFile }) => `:(top,literal)${oldFile ?? file}`));
+    const paths = [...new Set([...before, ...hunks].map(({ file, oldFile }) => `:(top,literal)${oldFile ?? file}`))];
+    const files = paths.length > MAX_PATHS ? [] : paths;
     const moved =
-      earlier.base === baseSha ? "" : diffTree(["-p", "-U0", "--no-renames"], [...files], [earlier.base, baseSha]);
+      earlier.base === baseSha ? "" : diffTree(["-p", "-U0", "--no-renames"], files, [earlier.base, baseSha]);
     since = { sha: earlier.sha, ...compareDiffs(before, hunks, parseDiff(moved)) };
   }
 
@@ -148,6 +154,7 @@ export function collect(options: CollectOptions): Bundle {
       .split("\0")
       .filter(Boolean)
       .map((entry) => ({ sha: entry.slice(0, entry.indexOf("\n")), message: entry.slice(entry.indexOf("\n")).trim() })),
+    exclude: exclude.map((pattern) => posix.join(prefix, pattern)),
     excluded,
     omitted,
     facts: { moved: findMoves(hunks), dangling: findDangling(hunks, tree, repo) },

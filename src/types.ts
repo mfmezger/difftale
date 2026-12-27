@@ -1,4 +1,4 @@
-export const BUNDLE_VERSION = 3;
+export const BUNDLE_VERSION = 4;
 
 /** One reviewable unit: a hunk, or a file change that has no hunks (binary, pure rename, mode change). */
 export interface Hunk {
@@ -42,6 +42,9 @@ export interface Bundle {
   /** `tree` is what was diffed; with `worktree` it is a snapshot that includes uncommitted changes. */
   head: { ref: string; sha: string; tree: string; worktree: boolean };
   commits: { sha: string; message: string }[];
+  /** The `--exclude` patterns, relative to the root of the repository. */
+  exclude: string[];
+  /** The files they left out. */
   excluded: string[];
   /** Uncommitted changes that `--worktree` could not include, as phrases for the reader. */
   omitted: string[];

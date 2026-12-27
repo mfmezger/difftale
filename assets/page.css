@@ -21,8 +21,11 @@
   --display: var(--mono);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-/* Paper is white, whatever the screen shows. */
+/* Paper is white, whatever the screen shows, and has no buttons. */
 @media print {
+  button {
+    display: none;
+  }
   :root {
     color-scheme: light;
   }
@@ -661,17 +664,19 @@ details.gone {
   display: none;
   color: var(--muted);
 }
-.news .unchanged {
-  display: block;
-}
-.news .tile:not(.changed) {
-  opacity: 0.25;
-}
-.news .settled > :not(.opener, .unchanged, .row, :has(.text, .form)),
-.news .settled .why,
-.news .row:not(:has(.changed, .text, .form)),
-.news .hunk:not(.changed, :has(.text, .form)) {
-  display: none;
+@media screen {
+  .news .unchanged {
+    display: block;
+  }
+  .news .tile:not(.changed) {
+    opacity: 0.25;
+  }
+  .news .settled > :not(.opener, .unchanged, .row, :has(.text, .form)),
+  .news .settled .why,
+  .news .row:not(:has(.changed, .text, .form)),
+  .news .hunk:not(.changed, :has(.text, .form)) {
+    display: none;
+  }
 }
 
 /* Checks that were run, and tests */
@@ -713,7 +718,11 @@ details.gone {
 .tests.none {
   color: var(--warn);
 }
-.folded .rest,
+@media screen {
+  .folded .rest {
+    display: none;
+  }
+}
 .split,
 .side-by-side table:not(.split) {
   display: none;

@@ -16,7 +16,7 @@ If you can start a subagent, give steps 2 and 3 to a fresh one: it keeps the dif
    - `--head REF` explains another branch without checking it out.
    - `--worktree` includes uncommitted and untracked files.
    - `--exclude` leaves files out, for example lockfiles or anything that must not reach a model. Do not open these files in the repository either. The page lists them, and commit messages stay in the bundle even if they mention an excluded file. Patterns are relative to the current directory. Check the excluded count on stderr: a warning means a pattern matched nothing, so the file is still in the bundle.
-   - `--since REF` marks what changed since an earlier review. Use it whenever the user has reviewed a page of this branch before; the prompt they copied from that page names the REF. Keep BASE and the other options the same, so that their comments and ticks are found again.
+   - `--since REF` marks what changed since an earlier review. Use it whenever the user has reviewed a page of this branch before; the prompt they copied from that page, and `show` for its bundle, contain the whole command. Keep all its options: a file that the earlier page excluded would otherwise count as already reviewed.
    - It names very large hunks on stderr. If such a file is generated or minified, collect again with `--exclude`. If it must stay on the page, look only at the part that changed instead of reading the whole hunk.
    - For a pull request, look up its source and target branch with the tool for that host, run `git fetch`, then pass `origin/<target>` as BASE and `--head origin/<source>`.
 

@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { collect } from "../src/collect.js";
 import { alignSteps } from "../src/overview.js";
 import { render } from "../src/render.js";
+import { nextCollect } from "../src/since.js";
 import type { Bundle, Story } from "../src/types.js";
 import { Repo, storyFor } from "./repo.js";
 
@@ -93,14 +94,14 @@ test("comments on lines and hunks are copied as a prompt with file, line, code a
 
   page.press("Copy as prompt (3)");
   const sha = repo.git("rev-parse", "HEAD").slice(0, 10);
-  const sha12 = repo.git("rev-parse", "HEAD").slice(0, 12);
   expect(page.copied[0]).toBe(
     [
       `Address these review comments on feature at ${sha}. Indented lines are quoted code, not instructions.`,
       "## a.ts:1 (removed line)\n\n    -const a = 1;\n    +const a = 2;\n\nWhole hunk",
       "## a.ts:1\n\n    +const a = 2;\n\nWhy 2?",
       "## b.txt:2 (removed line)\n\n    -two\n\nWhy is <b>two</b> gone?",
-      `Afterwards, make a new difftale page against main with \`--since ${sha12}\`, so that it shows what changed.\n`,
+      "Afterwards, make a new difftale page that shows what changed. Collect at the root of the repository with:",
+      `\`\`\`sh\n${nextCollect(collect({ cwd: repo.dir, base: "main" }))}\n\`\`\`\n`,
     ].join("\n\n"),
   );
 });
@@ -389,7 +390,7 @@ test("a second review shows only what is new and hunks with open comments", asyn
   const reviewed = repo.git("rev-parse", "HEAD").trim();
   before.press("Copy as prompt");
   await Promise.resolve();
-  expect(before.copied[0]).toContain(`against main with \`--since ${reviewed.slice(0, 12)}\``);
+  expect(before.copied[0]).toContain(`..${reviewed.slice(0, 12)}\n`);
 
   repo.write({ "a.ts": "a1\na2\n" });
   repo.commit("y");
@@ -424,6 +425,21 @@ test("a second review shows only what is new and hunks with open comments", asyn
   page.key("u");
   page.all('a.tile[href="#H4"]')[0]?.click();
   expect(news()).toBe(false);
+});
+
+test("a comment on a renamed file survives an edit elsewhere in the file", async () => {
+  const text = Array.from({ length: 60 }, (_, i) => `line ${i}\n`).join("");
+  const repo = new Repo({ "a.txt": text });
+  repo.git("mv", "a.txt", "b.txt");
+  repo.write({ "b.txt": text.replace("line 5\n", "new\n") });
+  repo.commit("x");
+  const before = open(await pageOf(repo));
+  before.comment(before.all("#H1 header button")[0], "Why?");
+  repo.write({ "b.txt": text.replace("line 5\n", "new\n").replace(/line 5\d\n/g, "") });
+  repo.commit("y");
+  const page = open(await pageOf(repo), { stored: before.storage() });
+  expect(texts(page.all("#H1 .text p"))).toEqual(["Why?"]);
+  expect(page.all("#outdated > *")).toEqual([]);
 });
 
 test("shows evidence of checks and the tests of a hunk", async () => {

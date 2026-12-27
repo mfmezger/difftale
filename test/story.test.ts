@@ -5,12 +5,13 @@ import { storyFor } from "./repo.js";
 
 const hunk = (id: string) => ({ id, file: "a", oldStart: 1, newStart: 1, lines: ["+a"] });
 const bundle: Bundle = {
-  version: 3,
+  version: 4,
   id: "abc",
   repo: "/nowhere",
   base: { ref: "main", sha: "0" },
   head: { ref: "x", sha: "1", tree: "2", worktree: false },
   commits: [],
+  exclude: [],
   excluded: [],
   omitted: [],
   facts: { moved: [], dangling: [] },

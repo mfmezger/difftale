@@ -1,5 +1,5 @@
 import { sizeOf } from "./overview.js";
-import { reviewRef } from "./since.js";
+import { nextCollect } from "./since.js";
 import { type Bundle, CliError, type Hunk } from "./types.js";
 
 const size = (hunks: Hunk[]) => {
@@ -17,7 +17,7 @@ function overview(bundle: Bundle): string {
   return [
     `Bundle ${id}`,
     `${base.ref}...${head.ref} at ${head.sha}${head.worktree ? ` plus uncommitted changes (tree ${head.tree})` : ""}`,
-    `For the next review: --since ${reviewRef(bundle)}`,
+    `For the next review: ${nextCollect(bundle)}`,
     ...list(
       "Commits",
       commits.map(({ sha, message }) => `${sha.slice(0, 10)} ${message.replace(/\n(?=.)/g, "\n    ")}`),
@@ -34,7 +34,9 @@ function overview(bundle: Bundle): string {
     ),
     ...list(
       `No longer changed since ${since?.sha.slice(0, 10)}`,
-      (since?.dropped ?? []).map(({ file }) => file),
+      (since?.dropped ?? []).map(
+        ({ file, lines }) => `${file} (${lines.length} lines, show them by the name of the file)`,
+      ),
     ),
     ...list(
       `Hunks (${hunks.length})`,
@@ -61,10 +63,17 @@ function hunkText(hunk: Hunk, since: Bundle["since"]): string {
 export function show(bundle: Bundle, wanted: string[]): string {
   if (wanted.length === 0) return `${overview(bundle)}\n`;
   const picked = new Set<Hunk>();
+  const dropped = bundle.since?.dropped.filter(({ file }) => wanted.includes(file)) ?? [];
   for (const item of wanted) {
+    if (dropped.some(({ file }) => file === item)) continue;
     const found = bundle.hunks.filter(({ id, file, oldFile }) => [id, file, oldFile].includes(item));
     if (found.length === 0) throw new CliError(`No hunk or file "${item}" in the bundle.`, 2);
     for (const hunk of found) picked.add(hunk);
   }
-  return `${[...picked].map((hunk) => hunkText(hunk, bundle.since)).join("\n\n")}\n`;
+  return `${[
+    ...[...picked].map((hunk) => hunkText(hunk, bundle.since)),
+    ...dropped.map(({ file, lines }) =>
+      [`=== ${file}, no longer in the diff since ${bundle.since?.sha.slice(0, 10)}`, ...lines].join("\n"),
+    ),
+  ].join("\n\n")}\n`;
 }
